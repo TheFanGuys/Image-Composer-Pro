@@ -1,0 +1,11 @@
+const prefix='icp-shell-';
+const cacheName=prefix+'v1';
+const files=['./','./index.html','./studio.css','./composer.js','./store.js','./meme-vault.html','./legacy-composer.html','./app.webmanifest','./icon.svg'];
+self.addEventListener('install',event=>event.waitUntil(caches.open(cacheName).then(cache=>cache.addAll(files))));
+self.addEventListener('activate',event=>event.waitUntil((async()=>{for(const key of await caches.keys()) if(key.startsWith(prefix)&&key!==cacheName) await caches.delete(key); await clients.claim();})()));
+self.addEventListener('fetch',event=>{
+  if(event.request.method!=='GET')return;
+  const u=new URL(event.request.url);
+  if(u.origin!==location.origin || !u.pathname.startsWith(new URL(self.registration.scope).pathname))return;
+  event.respondWith(caches.match(event.request,{ignoreSearch:true}).then(hit=>hit||fetch(event.request)));
+});
