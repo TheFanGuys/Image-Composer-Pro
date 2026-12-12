@@ -24,3 +24,14 @@ dialog{max-width:min(700px,96vw);max-height:93dvh;overflow:auto;background:#2022
 button.toolIcon{display:inline-grid;place-items:center;padding:0;width:44px;height:44px;min-width:44px;flex:none}
 button.toolIcon svg{pointer-events:none}
 button.toolIcon#delete{color:#ffb5a6}
+
+#saveState{color:#e9c895;font-size:12px}
+.creationsHead{margin:18px 0 8px}.creationsHead h3{margin:0;font:600 20px Georgia}
+#projectSearch{width:100%;margin-bottom:10px}
+#projects{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#projects .projectCard{padding:0;overflow:hidden;margin:0;display:grid;grid-template-rows:auto 1fr}
+.projectCard[aria-current]{border-color:var(--hot)}
+.projectCard img,.projectThumb{width:100%;height:auto;aspect-ratio:4/3;object-fit:contain;background:repeating-conic-gradient(#272727 0% 25%,#333 0% 50%) 0/12px 12px}
+.projectThumb{display:grid;place-items:center;color:var(--muted);font-size:26px}
+.projectTitle{padding:7px 8px;white-space:normal;overflow:hidden;overflow-wrap:anywhere;font-size:13px}
+#projectMore{width:100%;margin-top:8px}

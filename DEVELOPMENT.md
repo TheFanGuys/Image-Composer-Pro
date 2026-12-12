@@ -22,3 +22,8 @@ Run `CHROMIUM=/path/to/chromium python tests/cutout_smoke.py` under the same ser
 5. Real-device testing on iPhone/iPad, memory and share tests, and release verification. Portable backup currently uses JSON, not ZIP.
 
 Editable shape layers: 12 shapes, solid/outline/gradient styles, independently chosen colors, outline width and gradient direction. Shapes share layer transforms and persist without image assets.
+
+## Autosave and My creations
+The active composition autosaves locally with editable layers, original image references and a small gallery thumbnail. Projects → My creations finds saved work by name and can show older results. Older projects are compatible; a preview is generated the next time each is saved. Save now and portable backup remain available. The browser cannot silently write to the iPhone Photos library: use Export PNG for a standalone file. Browser storage is device-specific and may be cleared; back up important projects.
+
+Run `CHROMIUM=/path/to/chromium python tests/autosave_smoke.py` with the same local test server. Covers two offline creations, closing/reopening without manually saving, search, thumbnails and the page-hide flush path.

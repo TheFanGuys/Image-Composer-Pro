@@ -5,10 +5,12 @@ const $=s=>document.getElementById(s), c=$('stage'), ctx=c.getContext('2d');
 const blank=()=>({id:id(),name:'Untitled composition',width:1200,height:900,layers:[]});
 const clone=structuredClone;
 let scene=blank(), selected=null, undo=[], redo=[], busy=false, timer, pending=Promise.resolve(), ready=false;
+let revision=0, savedRevision=0, galleryLimit=24, galleryRequest=0;
 const bitmaps=new Map(), assetCache=new Map(), renderMasks=new Map();
 const status=s=>$('status').textContent=s;
 const drawers=[...document.querySelectorAll('[data-drawer]')];
 function openDrawer(id){
+  if(id==='projectPanel'&&ready){galleryLimit=24;library().catch(()=>status('Could not open saved creations.'));}
   for(const b of drawers){const active=b.dataset.drawer===id;b.setAttribute('aria-pressed',active);$(b.dataset.drawer).hidden=!active;}
 }
 for(const b of drawers)b.onclick=()=>openDrawer(b.dataset.drawer);
@@ -62,17 +64,38 @@ function sync(){
   });
   items.replaceChildren(...buttons);
 }
+function saveBadge(text){$('saveState').textContent=text;}
+function saveFailure(){saveBadge('Not saved');status('Autosave failed. Try Save now or back up this project.');}
 function schedule(){
   if(!ready)return;
-  clearTimeout(timer);timer=setTimeout(()=>persist().catch(()=>status('Local autosave failed. Back up this project.')),300);
+  revision++;saveBadge('Saving…');
+  clearTimeout(timer);timer=setTimeout(()=>persist().catch(saveFailure),180);
+}
+function thumbnail(){
+  if(!scene.layers.length)return '';
+  const mini=document.createElement('canvas'), q=Math.min(1,220/Math.max(c.width,c.height));
+  mini.width=Math.max(1,Math.round(c.width*q));mini.height=Math.max(1,Math.round(c.height*q));
+  mini.getContext('2d').drawImage(c,0,0,mini.width,mini.height);
+  return mini.toDataURL('image/webp',.72);
 }
 function persist(){
-  clearTimeout(timer);const record=clone(scene);
+  clearTimeout(timer);const record=clone(scene), at=revision;
+  try{record.thumbnail=thumbnail();}catch{record.thumbnail='';}
   const write=pending.catch(()=>{}).then(async()=>{
     await storage('projects','readwrite',t=>{t.put({...record,updated:Date.now()},record.id);return t.put(record.id,'active');});
+    if(scene.id===record.id){
+      savedRevision=Math.max(savedRevision,at);
+      if(savedRevision===revision)saveBadge(record.layers.length?'Autosaved on this device':'Autosave on');
+    }
+    if(!$('projectPanel').hidden)library().catch(()=>{});
   });
   pending=write;return write;
 }
+function flushAutosave(){
+  if(ready&&savedRevision!==revision)persist().catch(saveFailure);
+}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')flushAutosave();});
+window.addEventListener('pagehide',flushAutosave);
 function changed(){sync();schedule();}
 function mutate(fn){const l=layer();if(!l||busy)return;checkpoint();fn(l);changed();}
 async function decode(blob){
@@ -86,15 +109,31 @@ async function openProject(record){
     bitmaps.set(asset,await decode(blob));assetCache.set(asset,blob);
   }
   for(const l of record.layers)makeMaskBitmap(l);
-  scene=clone(record);delete scene.updated;selected=scene.layers.at(-1)?.id??null;
+  scene=clone(record);delete scene.updated;delete scene.thumbnail;savedRevision=revision;saveBadge(scene.layers.length?'Autosaved on this device':'Autosave on');selected=scene.layers.at(-1)?.id??null;
   $('name').value=scene.name;undo=[];redo=[];sync();
 }
 async function library(){
+  const version=++galleryRequest;
   const records=(await all('projects')).filter(x=>x&&typeof x==='object'&&(x.layers.length||x.name!=='Untitled composition')).sort((a,b)=>b.updated-a.updated);
-  $('projects').replaceChildren(...records.slice(0,30).map(p=>{
-    const b=document.createElement('button');b.textContent=p.name;b.onclick=()=>run(async()=>{await persist();await openProject(await get('projects',p.id));await persist();status('Project opened.');});return b;
+  if(version!==galleryRequest)return;
+  const q=$('projectSearch').value.trim().toLowerCase(), results=records.filter(p=>p.name.toLowerCase().includes(q));
+  $('projectCount').textContent=records.length+' saved';
+  $('projectEmpty').textContent=q?'No matching creations.':'Your creations will appear here as you work.';
+  $('projectEmpty').hidden=!!results.length;
+  $('projectMore').hidden=results.length<=galleryLimit;
+  $('projects').replaceChildren(...results.slice(0,galleryLimit).map(p=>{
+    const b=document.createElement('button');b.className='projectCard';b.setAttribute('aria-label',p.name);
+    if(p.id===scene.id)b.setAttribute('aria-current','true');
+    if(/^data:image\/(webp|png);base64,/.test(p.thumbnail||'')){
+      const im=document.createElement('img');im.src=p.thumbnail;im.alt='';im.loading='lazy';b.append(im);
+    } else {const placeholder=document.createElement('span');placeholder.className='projectThumb';placeholder.textContent='▧';placeholder.setAttribute('aria-hidden','true');b.append(placeholder);}
+    const caption=document.createElement('span');caption.className='projectTitle';caption.textContent=p.name;b.append(caption);
+    b.onclick=()=>run(async()=>{if(p.id!==scene.id){await persist();await openProject(await get('projects',p.id));await persist();}status('Project opened.');openDrawer('layerPanel');});
+    return b;
   }));
 }
+$('projectSearch').oninput=()=>{galleryLimit=24;library().catch(()=>{});};
+$('projectMore').onclick=()=>{galleryLimit+=24;library().catch(()=>{});};
 async function run(job){
   if(busy||!ready)return;
   busy=true;try{await job();}catch(e){status(e.message||'Could not complete this action.');}finally{busy=false;}
@@ -148,13 +187,13 @@ c.onpointermove=e=>{
     l.x=(g.x+ratio*(dx*Math.cos(rad)-dy*Math.sin(rad)))/c.width;l.y=(g.y+ratio*(dx*Math.sin(rad)+dy*Math.cos(rad)))/c.height;
     l.scale*=ratio;l.angle=((l.angle+rad*180/Math.PI+540)%360)-180;
   }else{l.x+=(g.x-prev.x)/c.width;l.y+=(g.y-prev.y)/c.height;}
-  draw();prev=g;
+  draw();prev=g;schedule();
 };
 c.onpointerup=c.onpointercancel=c.onlostpointercapture=e=>{if(pts.delete(e.pointerId)){prev=pts.size?geometry():null;if(!pts.size)changed();}};
 function download(blob,name){
   const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),30000);
 }
-$('export').onclick=()=>{draw();c.toBlob(b=>{if(b)download(b,'composition.png');else status('Could not export this canvas.');},'image/png');};
+$('export').onclick=()=>{draw();flushAutosave();c.toBlob(b=>{if(b)download(b,'composition.png');else status('Could not export this canvas.');},'image/png');};
 const dataURL=b=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=no;r.readAsDataURL(b);});
 $('backup').onclick=()=>run(async()=>{
   const snapshot=clone(scene), assets={};
