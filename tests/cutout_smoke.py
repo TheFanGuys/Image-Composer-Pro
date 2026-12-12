@@ -28,6 +28,7 @@ with sync_playwright() as p:
  assert px(600,450)==[238,118,40,255]
  page.reload();expect(page.locator('#layers button')).to_have_count(1)
  assert px(300,380)[3]==0
+ page.locator('[data-drawer=projectPanel]').click()
  with page.expect_download() as dl:page.locator('#backup').click()
  other=b.new_page()
  other.goto('http://localhost:8765/');other.wait_for_function('navigator.serviceWorker.controller !== null')
@@ -36,6 +37,7 @@ with sync_playwright() as p:
  assert other.evaluate('document.querySelector("#stage").getContext("2d").getImageData(300,380,1,1).data[3]')==0
  with page.expect_download() as png:page.locator('#export').click()
  assert Image.open(png.value.path()).getpixel((300,380))[3]==0
+ page.locator('[data-drawer=layerPanel]').click()
  page.locator('#clearMask').click()
  assert px(300,380)==[40,110,140,255]
  print('PASS: offline worker removes background within rough loop, preserves source, mask persists and restores; PNG transparency verified')

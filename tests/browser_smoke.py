@@ -25,6 +25,7 @@ with sync_playwright() as p:
     expect(page.locator('#layers button')).to_have_count(2)
     expect(page.locator('#status')).to_have_text('2 images added.')
     assert page.evaluate("Array.from(document.querySelector('canvas').getContext('2d').getImageData(600,450,1,1).data)") == [0,0,255,255]
+    page.locator('#layerActions summary').click()
     page.locator('#hide').click()
     assert page.evaluate("Array.from(document.querySelector('canvas').getContext('2d').getImageData(600,450,1,1).data)") == [255,0,0,255]
     page.locator('#undo').click()
@@ -37,6 +38,7 @@ with sync_playwright() as p:
     for event, points in [('touchStart',[(x-20,y),(x+20,y)]),('touchMove',[(x-39,y-22),(x+36,y+27)]),('touchEnd',[])]:
         cdp.send('Input.dispatchTouchEvent', {'type':event,'touchPoints':[{'x':a,'y':b,'id':i} for i,(a,b) in enumerate(points)]})
     assert abs(int(page.locator('#angle').input_value())) > 10
+    page.locator("[data-drawer=projectPanel]").click()
     with page.expect_download() as gesture_dl:
         page.locator("#backup").click()
     import json
@@ -51,6 +53,7 @@ with sync_playwright() as p:
     with page.expect_download() as dl:
         page.locator('#export').click()
     assert Image.open(dl.value.path()).size == (1200,900)
+    page.locator("[data-drawer=projectPanel]").click()
     with page.expect_download() as dl:
         page.locator('#backup').click()
     backup = dl.value.path()
