@@ -7,6 +7,12 @@ const clone=structuredClone;
 let scene=blank(), selected=null, undo=[], redo=[], busy=false, timer, pending=Promise.resolve(), ready=false;
 const bitmaps=new Map(), assetCache=new Map(), renderMasks=new Map();
 const status=s=>$('status').textContent=s;
+const drawers=[...document.querySelectorAll('[data-drawer]')];
+function openDrawer(id){
+  for(const b of drawers){const active=b.dataset.drawer===id;b.setAttribute('aria-pressed',active);$(b.dataset.drawer).hidden=!active;}
+}
+for(const b of drawers)b.onclick=()=>openDrawer(b.dataset.drawer);
+$('jumpShape').onclick=()=>{openDrawer('shapePanel');$('shapeFill').focus({preventScroll:true});};
 const layer=()=>scene.layers.find(x=>x.id===selected);
 const cap=(n,a,b)=>Math.min(b,Math.max(a,n));
 const settings=['scale','angle','opacity'];
@@ -27,16 +33,27 @@ function draw(){
     ctx.drawImage(image,-im.width/2,-im.height/2);ctx.restore();
   }
 }
+function setIconState(id,on,offLabel,onLabel){
+  const button=$(id),[off,active]=button.querySelectorAll('svg'),label=on?onLabel:offLabel;
+  button.title=label;button.setAttribute('aria-label',label);
+  off.toggleAttribute('hidden',on);active.toggleAttribute('hidden',!on);
+}
 function sync(){
   draw();const l=layer(), items=$('layers');
   $('empty').hidden=!!scene.layers.length;
   $('export').disabled=!scene.layers.length;
   $('dimensions').textContent=scene.width+' × '+scene.height+' px';
   $('undo').disabled=!undo.length;$('redo').disabled=!redo.length;
-  $('hide').textContent=l?.hidden?'Show':'Hide';$('lock').textContent=l?.locked?'Unlock':'Lock';
+  setIconState('hide',!!l?.hidden,'Hide layer','Show layer');
+  setIconState('lock',!!l?.locked,'Lock layer','Unlock layer');
   for(const k of changeIds)$(k).disabled=!l||(l.locked&&!['lock','hide'].includes(k));
   for(const k of settings)if(l)$(k).value=l[k]*factors[k];
   $('cutout').disabled||=!!l?.shape;
+  $('layerControls').hidden=!l;
+  $('photoOnly').hidden=!l||!!l.shape;
+  $('noLayers').hidden=!!l;
+  $('shapeHint').hidden=!!l?.shape;
+  $('jumpShape').hidden=!l?.shape;
   syncShape(l);
   $('clearMask').disabled=!l?.mask||l.locked;
   const buttons=[...scene.layers].reverse().map(x=>{
@@ -200,7 +217,7 @@ $('addShape').onclick=()=>{
   const l={id:id(),name:kinds[kind],x:.5,y:.5,angle:0,opacity:1,flip:1,flipY:1,hidden:false,locked:false,
     shape:{kind,fill:'solid',color:'#f3c269',end:'#e65979',stroke:'#ffffff',border:false,line:6,direction:0}};
   const [w,h]=shapeSize(l.shape);l.scale=Math.min(scene.width*.36/w,scene.height*.36/h);
-  scene.layers.push(l);selected=l.id;changed();status(l.name+' added. Edit its style under Layers.');
+  scene.layers.push(l);selected=l.id;changed();status(l.name+' added.');
 };
 const styleEdits=new Map();
 for(const [key,field] of Object.entries(shapeFields)){

@@ -12,6 +12,9 @@ with sync_playwright() as p:
     page.wait_for_function("navigator.serviceWorker.controller !== null")
     expect(page.locator("#shapeKind option")).to_have_count(12)
     ctx.set_offline(True)
+    expect(page.locator("#layerControls")).to_be_hidden()
+    expect(page.locator("#projectPanel")).to_be_hidden()
+    page.locator("[data-drawer=shapePanel]").click()
     page.locator("#shapeKind").select_option("square")
     page.locator("#addShape").click()
     expect(page.locator("#shapeStyle")).to_be_visible()
@@ -36,19 +39,28 @@ with sync_playwright() as p:
     assert px(470,450)[2]<px(730,450)[2]
     page.locator("#shapeBorder").check()
     assert px(600,288)==[0,255,0,255]
+    page.locator("[data-drawer=layerPanel]").click()
+    expect(page.locator("#photoOnly")).to_be_hidden()
+    page.locator("#layerActions summary").click()
     page.locator("#lock").click()
+    page.locator("#jumpShape").click()
     expect(page.locator("#shapeColor")).to_be_disabled()
+    page.locator("[data-drawer=layerPanel]").click()
     page.locator("#lock").click()
+    page.locator("[data-drawer=projectPanel]").click()
     page.locator("#save").click()
     expect(page.locator("#status")).to_have_text("Saved on this device.")
     page.reload()
+    page.locator("#jumpShape").click()
     expect(page.locator("#shapeFill")).to_have_value("gradient")
+    page.locator("[data-drawer=projectPanel]").click()
     with page.expect_download() as dl:
         page.locator("#backup").click()
     other=browser.new_page()
     other.goto("http://localhost:8765/")
     other.wait_for_function("navigator.serviceWorker.controller !== null")
     other.locator("#restore").set_input_files(dl.value.path())
+    other.locator("#jumpShape").click()
     expect(other.locator("#shapeFill")).to_have_value("gradient")
     assert px(600,288,other)==[0,255,0,255]
     with other.expect_download() as png:
