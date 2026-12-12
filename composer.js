@@ -57,6 +57,7 @@ function sync(){
   $('shapeHint').hidden=!!l?.shape;
   $('jumpShape').hidden=!l?.shape;
   syncShape(l);
+  syncShapeTransform(l);
   $('clearMask').disabled=!l?.mask||l.locked;
   const buttons=[...scene.layers].reverse().map(x=>{
     const b=document.createElement('button');b.textContent=x.name+(x.hidden?' · hidden':'')+(x.locked?' · locked':'');
@@ -168,17 +169,40 @@ $('delete').onclick=()=>mutate(l=>{scene.layers=scene.layers.filter(x=>x!==l);se
 for(const [key,step] of [['up',1],['down',-1]])$(key).onclick=()=>mutate(l=>{
   const i=scene.layers.indexOf(l),j=i+step;if(j>=0&&j<scene.layers.length)[scene.layers[i],scene.layers[j]]=[scene.layers[j],scene.layers[i]];
 });
-for(const k of settings){
-  $(k).onpointerdown=()=>{if(layer()&&!busy)checkpoint();};
-  $(k).onkeydown=e=>{if(layer()&&!busy&&['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End','PageUp','PageDown'].includes(e.key))checkpoint();};
-  $(k).oninput=e=>{if(layer()&&!busy){layer()[k]=Number(e.target.value)/factors[k];changed();}};
+const shapeTransforms={shapeScale:'scale',shapeAngle:'angle'};
+const shapeSteps={
+  shapeSmaller:l=>{l.scale=cap(l.scale/1.15,.005,20);},
+  shapeLarger:l=>{l.scale=cap(l.scale*1.15,.005,20);},
+  shapeLeft:l=>{l.angle=wrapAngle(l.angle-15);},
+  shapeRight:l=>{l.angle=wrapAngle(l.angle+15);}
+};
+const wrapAngle=a=>((a+180)%360+360)%360-180;
+function syncShapeTransform(l){
+  $('shapeTransform').hidden=!l?.shape;if(!l?.shape)return;
+  $('shapeScale').max=Math.max(500,Math.ceil(l.scale*100));
+  $('shapeSizeReadout').textContent=Math.round(l.scale*100)+'%';
+  $('shapeAngleReadout').textContent=Math.round(l.angle)+'°';
+  for(const [key,k] of Object.entries(shapeTransforms)){$(key).disabled=l.locked;$(key).value=l[k]*factors[k];}
+  for(const key of Object.keys(shapeSteps))$(key).disabled=l.locked;
 }
+for(const [key,fn] of Object.entries(shapeSteps))$(key).onclick=()=>{if(layer()?.shape&&!layer().locked)mutate(fn);};
+for(const [key,k] of [...settings.map(k=>[k,k]),...Object.entries(shapeTransforms)]){
+  const target=$(key),canEdit=()=>!busy&&!layer()?.locked&&!!layer()&&(!Object.hasOwn(shapeTransforms,key)||!!layer().shape);
+  target.onpointerdown=()=>{if(canEdit())checkpoint();};
+  target.onkeydown=e=>{if(canEdit()&&['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End','PageUp','PageDown'].includes(e.key))checkpoint();};
+  target.oninput=()=>{if(canEdit()){layer()[k]=Number(target.value)/factors[k];changed();}};
+}
+// Keep the browser's scroll and zoom gestures outside the active canvas.
+function isolateTouch(e){
+  if(layer()&&!layer().locked&&!busy&&e.cancelable)e.preventDefault();
+}
+for(const event of ['touchmove','gesturestart','gesturechange'])c.addEventListener(event,isolateTouch,{passive:false});
 const pts=new Map();let prev=null;
 const point=e=>{const r=c.getBoundingClientRect();return {x:(e.clientX-r.left)*c.width/r.width,y:(e.clientY-r.top)*c.height/r.height};};
 function geometry(){
   const [a,b]=pts.values();return b?{x:(a.x+b.x)/2,y:(a.y+b.y)/2,d:Math.hypot(a.x-b.x,a.y-b.y),t:Math.atan2(b.y-a.y,b.x-a.x)}:{...a,d:0,t:0};
 }
-c.onpointerdown=e=>{if(busy||!layer()||layer().locked||pts.size===2||e.button!==0)return;if(!pts.size)checkpoint();c.setPointerCapture(e.pointerId);pts.set(e.pointerId,point(e));prev=geometry();};
+c.onpointerdown=e=>{if(busy||!layer()||layer().locked||pts.size===2||e.button!==0)return;if(e.cancelable)e.preventDefault();if(!pts.size)checkpoint();c.setPointerCapture(e.pointerId);pts.set(e.pointerId,point(e));prev=geometry();};
 c.onpointermove=e=>{
   if(!pts.has(e.pointerId)||!layer())return;pts.set(e.pointerId,point(e));
   const g=geometry(), l=layer();
@@ -187,7 +211,7 @@ c.onpointermove=e=>{
     l.x=(g.x+ratio*(dx*Math.cos(rad)-dy*Math.sin(rad)))/c.width;l.y=(g.y+ratio*(dx*Math.sin(rad)+dy*Math.cos(rad)))/c.height;
     l.scale*=ratio;l.angle=((l.angle+rad*180/Math.PI+540)%360)-180;
   }else{l.x+=(g.x-prev.x)/c.width;l.y+=(g.y-prev.y)/c.height;}
-  draw();prev=g;schedule();
+  draw();syncShapeTransform(l);prev=g;schedule();
 };
 c.onpointerup=c.onpointercancel=c.onlostpointercapture=e=>{if(pts.delete(e.pointerId)){prev=pts.size?geometry():null;if(!pts.size)changed();}};
 function download(blob,name){
