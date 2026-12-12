@@ -4,7 +4,7 @@ const plane=(w,h)=>Object.assign(document.createElement('canvas'),{width:w,heigh
 const context=c=>c.getContext('2d',{willReadFrequently:true});
 const message=s=>el('cutStatus').textContent=s;
 const asBlob=c=>new Promise((ok,no)=>c.toBlob(b=>b?ok(b):no(Error('Cannot encode mask.')),'image/png'));
-let base, mask, overlay, cleaned, source, dirty=true, pendingPreview=0, path=[], mode, pointer, prior, generation=0, submit;
+let base, mask, overlay, cleaned, source, dirty=true, pendingPreview=0, lastLoop=[], path=[], mode, pointer, prior, generation=0, submit;
 function refined(){
  if(!dirty)return cleaned;
  const w=mask.width,h=mask.height,m=context(mask).getImageData(0,0,w,h).data;
@@ -32,15 +32,15 @@ function redraw(raw=false){
 }
 export function cutLayer(original, existing, apply, settings={}){
  generation++;cancelAnimationFrame(pendingPreview);submit=apply;dirty=true;
- el('smoothEdge').value=settings.smooth??2;el('feather').value=settings.feather??0;path=[];mode='loop';pointer=null;prior=null;
+ el('smoothEdge').value=settings.smooth??2;el('feather').value=settings.feather??0;path=[];lastLoop=[];mode='loop';pointer=null;prior=null;
  const q=Math.min(1,896/Math.max(original.width,original.height)),w=Math.max(1,Math.round(q*original.width)),h=Math.max(1,Math.round(q*original.height));
  canvas.width=w;canvas.height=h;base=plane(w,h);overlay=plane(w,h);context(base).drawImage(original,0,0,w,h);
  cleaned=plane(w,h);source=context(base).getImageData(0,0,w,h).data;
  mask=existing?plane(w,h):null;if(mask)context(mask).drawImage(existing,0,0,w,h);
- el('detect').disabled=false;message('');redraw();d.showModal();
+ el('detect').disabled=false;el('keepWhole').disabled=false;message('');redraw();d.showModal();
  document.documentElement.classList.add('cutout-open');
 }
-el('drawLoop').onclick=()=>{mode='loop';path=[];redraw();message('Draw around the subject.');};
+el('drawLoop').onclick=()=>{mode='loop';path=[];lastLoop=[];redraw();message('Draw around the subject.');};
 for(const [id,key] of [['keep','keep'],['erase','erase']])el(id).onclick=()=>{
  if(!mask){dirty=true;mask=plane(canvas.width,canvas.height);if(key==='erase'){const x=context(mask);x.fillRect(0,0,mask.width,mask.height);}}
  mode=key;path=[];message(key==='keep'?'Paint to bring pixels back.':'Paint to remove pixels.');redraw();
@@ -65,24 +65,26 @@ canvas.onpointermove=e=>{if(pointer!==e.pointerId)return;const p=point(e);
  if(mode==='loop'){if(Math.hypot(p.x-prior.x,p.y-prior.y)>1)path.push(p);}else paint(prior,p);prior=p;redraw(mode!=='loop');};
 canvas.onpointerup=canvas.onlostpointercapture=canvas.onpointercancel=e=>{if(pointer===e.pointerId){pointer=null;if(dirty&&mask)queuePreview();}};
 el('detect').onclick=()=>{
- if(path.length<5)return message('Draw a closed loop around a subject first.');
+ const loop=path.length>=5?path:lastLoop;
+ if(loop.length<5)return message('Draw a closed loop around a subject first.');
+ lastLoop=loop;
  const stamp=++generation, ratio=Math.min(1,288/Math.max(canvas.width,canvas.height)),w=Math.max(1,Math.round(canvas.width*ratio)),h=Math.max(1,Math.round(canvas.height*ratio));
  const sample=plane(w,h),s=context(sample);s.drawImage(base,0,0,w,h);const rgba=s.getImageData(0,0,w,h).data.buffer;
- s.clearRect(0,0,w,h);s.beginPath();s.moveTo(path[0].x*w/canvas.width,path[0].y*h/canvas.height);
- for(const p of path.slice(1))s.lineTo(p.x*w/canvas.width,p.y*h/canvas.height);s.closePath();s.fill();
+ s.clearRect(0,0,w,h);s.beginPath();s.moveTo(loop[0].x*w/canvas.width,loop[0].y*h/canvas.height);
+ for(const p of loop.slice(1))s.lineTo(p.x*w/canvas.width,p.y*h/canvas.height);s.closePath();s.fill();
  const pixels=s.getImageData(0,0,w,h).data, inside=Uint8Array.from({length:w*h},(_,i)=>pixels[4*i+3]>128?1:0).buffer;
- el('detect').disabled=true;message('Finding the subject on this device…');
+ el('detect').disabled=true;el('keepWhole').disabled=true;message('Finding the subject on this device…');
  let worker, timeout;
  function done(error,alpha){
   clearTimeout(timeout);worker?.terminate();if(stamp!==generation||!d.open)return;
-  el('detect').disabled=false;if(error)return message(error);
+  el('detect').disabled=false;el('keepWhole').disabled=false;if(error)return message(error);
   const data=new ImageData(w,h),a=new Uint8ClampedArray(alpha);
   for(let i=0;i<a.length;i++)data.data[4*i+3]=a[i];
   s.putImageData(data,0,0);dirty=true;mask=plane(canvas.width,canvas.height);context(mask).drawImage(sample,0,0,mask.width,mask.height);
   mode='keep';path=[];redraw();message('Refine the edges with Smooth edge or the brushes, then apply the mask.');
  }
  try{worker=new Worker(new URL('./cutout-worker.js',import.meta.url));worker.onerror=()=>done('Automatic cutout could not run. Use the brushes.');worker.onmessage=({data})=>done(data.error,data.alpha);
- timeout=setTimeout(()=>done('Automatic cutout timed out. Try a tighter loop.'),12000);worker.postMessage({rgba,inside,w,h},[rgba,inside]);}catch{done('Automatic cutout is unavailable. Use the brushes.');}
+ timeout=setTimeout(()=>done('Automatic cutout timed out. Try a tighter loop.'),12000);worker.postMessage({rgba,inside,w,h,whole:el('keepWhole').checked},[rgba,inside]);}catch{done('Automatic cutout is unavailable. Use the brushes.');}
 };
 for(const key of ['smoothEdge','feather'])el(key).oninput=()=>{dirty=true;queuePreview();};
 el('cutCancel').onclick=()=>d.close();

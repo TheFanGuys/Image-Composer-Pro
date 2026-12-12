@@ -1,6 +1,6 @@
 // Seeded graph cut: a free local preview, not an OpenCV GrabCut build.
 // Color models are fitted to outside-lasso and interior seeds, then cut with 4-neighbor edge costs.
-self.onmessage=({data:{rgba,inside,w,h}})=>{
+self.onmessage=({data:{rgba,inside,w,h,whole=false}})=>{
  try{
   const n=w*h,S=n,T=n+1, src=new Uint8ClampedArray(rgba), region=new Uint8Array(inside);
   const d=new Uint16Array(n);d.fill(60000);
@@ -33,7 +33,8 @@ self.onmessage=({data:{rgba,inside,w,h}})=>{
    const i=y*w+x;
    if(!d[i]||src[4*i+3]<8) edge(i,T,1000);
    else{
-    const s=Math.min(7,Math.max(-7,score[feature(i)]))+.22;
+    const core=Math.min(1,d[i]/Math.max(3,depth*.35));
+    const s=Math.min(7,Math.max(-7,score[feature(i)]))+.22+(whole?1.55*core:0);
     edge(S,i,Math.max(.02,s));edge(i,T,Math.max(.02,-s));
    }
    if(x+1<w){const a=cost(i,i+1);edge(i,i+1,a,a);}if(y+1<h){const a=cost(i,i+w);edge(i,i+w,a,a);}
@@ -53,6 +54,25 @@ self.onmessage=({data:{rgba,inside,w,h}})=>{
   const alpha=new Uint8ClampedArray(n);let count=0;
   for(let i=0;i<n;i++)if(lev[i]>=0){alpha[i]=255;count++;}
   if(count<n*.002)throw Error('No clear subject found. Try a tighter loop or use the Keep brush.');
+  if(whole){
+   // Enclosed holes in a solid object often correspond to reflections or highlights.
+   // Preserve actual transparent source pixels and gaps connected to the outside.
+   const seen=new Uint8Array(n);
+   const minArea=Math.max(6,Math.round(n*.0003));
+   for(let i=0;i<n;i++){
+    if(seen[i]||alpha[i])continue;
+    let end=1,enclosed=true,transparent=false;q[0]=i;seen[i]=1;
+    for(let j=0;j<end;j++){
+     const a=q[j],x=a%w;
+     if(!region[a]||x===0||x===w-1||a<w||a>=n-w)enclosed=false;
+     if(src[a*4+3]<8)transparent=true;
+     for(const b of [x?a-1:-1,x<w-1?a+1:-1,a-w,a+w]){
+      if(b>=0&&b<n&&!seen[b]&&!alpha[b]){seen[b]=1;q[end++]=b;}
+     }
+    }
+    if(enclosed&&!transparent&&end>=minArea)for(let j=0;j<end;j++)alpha[q[j]]=255;
+   }
+  }
   self.postMessage({alpha:alpha.buffer},[alpha.buffer]);
  }catch(e){self.postMessage({error:e.message});}
 };
