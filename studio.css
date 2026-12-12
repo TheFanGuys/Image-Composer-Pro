@@ -44,3 +44,7 @@ button.toolIcon#delete{color:#ffb5a6}
 
 /* Selection feedback lives outside the drawing, so PNGs stay clean. */
 #selectionRing{position:absolute;pointer-events:none;border:1.5px dashed #ffdb8f;box-shadow:0 0 0 1px #15151580;z-index:1}
+
+.finishActions{display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+#creationsTitle{scroll-margin-top:70px}
+@media(max-width:380px){.intro{align-items:start;flex-wrap:wrap}.finishActions{justify-content:flex-start}}

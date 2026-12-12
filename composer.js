@@ -1,12 +1,14 @@
-import {put,get,all,id,storage} from './store.js';
+import {put,get,all,id,storage,saveCreation} from './store.js';
 import {kinds,valid as validShape,size as shapeSize,paintShape,traceShape} from './shapes.js';
 import {cutLayer} from './cutout.js';
 const $=s=>document.getElementById(s), c=$('stage'), ctx=c.getContext('2d');
-const blank=()=>({id:id(),name:'Untitled composition',width:1200,height:900,layers:[]});
+const blank=()=>({id:id(),name:'',width:1200,height:900,layers:[]});
 const clone=structuredClone;
 let scene=blank(), selected=null, undo=[], redo=[], busy=false, timer, pending=Promise.resolve(), ready=false;
 let revision=0, savedRevision=0, galleryLimit=24, galleryRequest=0;
 const bitmaps=new Map(), assetCache=new Map(), renderMasks=new Map();
+const customName=s=>s.name&&s.name!=='Untitled composition'?s.name:'';
+const projectTitle=s=>customName(s)||(s.number?'Image '+String(s.number).padStart(3,'0'):'Untitled image');
 const status=s=>$('status').textContent=s;
 const drawers=[...document.querySelectorAll('[data-drawer]')];
 function openDrawer(id){
@@ -14,6 +16,7 @@ function openDrawer(id){
   for(const b of drawers){const active=b.dataset.drawer===id;b.setAttribute('aria-pressed',active);$(b.dataset.drawer).hidden=!active;}
 }
 for(const b of drawers)b.onclick=()=>openDrawer(b.dataset.drawer);
+$('gallery').onclick=()=>{openDrawer('projectPanel');$('creationsTitle').scrollIntoView({block:'start'});};
 $('jumpShape').onclick=()=>{openDrawer('shapePanel');$('shapeFill').focus({preventScroll:true});};
 const layer=()=>scene.layers.find(x=>x.id===selected);
 const cap=(n,a,b)=>Math.min(b,Math.max(a,n));
@@ -123,12 +126,14 @@ function thumbnail(){
   mini.getContext('2d').drawImage(c,0,0,mini.width,mini.height);
   return mini.toDataURL('image/webp',.72);
 }
-function persist(){
+function persist(png=null){
   clearTimeout(timer);const record=clone(scene), at=revision;
   try{record.thumbnail=thumbnail();}catch{record.thumbnail='';}
   const write=pending.catch(()=>{}).then(async()=>{
-    await storage('projects','readwrite',t=>{t.put({...record,updated:Date.now()},record.id);return t.put(record.id,'active');});
+    const saved=await saveCreation({...record,updated:Date.now()},png);
     if(scene.id===record.id){
+      scene.number=saved.number;
+      $('name').placeholder=scene.number?projectTitle({...scene,name:''}):'Auto-numbered if blank';
       savedRevision=Math.max(savedRevision,at);
       if(savedRevision===revision)saveBadge(record.layers.length?'Autosaved on this device':'Autosave on');
     }
@@ -155,24 +160,24 @@ async function openProject(record){
   }
   for(const l of record.layers)makeMaskBitmap(l);
   scene=clone(record);delete scene.updated;delete scene.thumbnail;savedRevision=revision;saveBadge(scene.layers.length?'Autosaved on this device':'Autosave on');selected=scene.layers.at(-1)?.id??null;
-  $('name').value=scene.name;undo=[];redo=[];sync();
+  $('name').value=customName(scene);$('name').placeholder=scene.number?projectTitle({...scene,name:''}):'Auto-numbered if blank';undo=[];redo=[];sync();
 }
 async function library(){
   const version=++galleryRequest;
-  const records=(await all('projects')).filter(x=>x&&typeof x==='object'&&(x.layers.length||x.name!=='Untitled composition')).sort((a,b)=>b.updated-a.updated);
+  const records=(await all('projects')).filter(x=>x&&typeof x==='object'&&(x.layers.length||customName(x))).sort((a,b)=>b.updated-a.updated);
   if(version!==galleryRequest)return;
-  const q=$('projectSearch').value.trim().toLowerCase(), results=records.filter(p=>p.name.toLowerCase().includes(q));
+  const q=$('projectSearch').value.trim().toLowerCase(), results=records.filter(p=>projectTitle(p).toLowerCase().includes(q));
   $('projectCount').textContent=records.length+' saved';
   $('projectEmpty').textContent=q?'No matching creations.':'Your creations will appear here as you work.';
   $('projectEmpty').hidden=!!results.length;
   $('projectMore').hidden=results.length<=galleryLimit;
   $('projects').replaceChildren(...results.slice(0,galleryLimit).map(p=>{
-    const b=document.createElement('button');b.className='projectCard';b.setAttribute('aria-label',p.name);
+    const b=document.createElement('button');b.className='projectCard';b.setAttribute('aria-label',projectTitle(p));
     if(p.id===scene.id)b.setAttribute('aria-current','true');
     if(/^data:image\/(webp|png);base64,/.test(p.thumbnail||'')){
       const im=document.createElement('img');im.src=p.thumbnail;im.alt='';im.loading='lazy';b.append(im);
     } else {const placeholder=document.createElement('span');placeholder.className='projectThumb';placeholder.textContent='▧';placeholder.setAttribute('aria-hidden','true');b.append(placeholder);}
-    const caption=document.createElement('span');caption.className='projectTitle';caption.textContent=p.name;b.append(caption);
+    const caption=document.createElement('span');caption.className='projectTitle';caption.textContent=projectTitle(p);b.append(caption);
     b.onclick=()=>run(async()=>{if(p.id!==scene.id){await persist();await openProject(await get('projects',p.id));await persist();}status('Project opened.');openDrawer('layerPanel');});
     return b;
   }));
@@ -198,10 +203,10 @@ $('images').onchange=e=>{const files=[...e.target.files];e.target.value='';run(a
   for(const [f,im,key] of prepared){assetCache.set(key,f);bitmaps.set(key,im);const l=makeLayer(key,f.name);scene.layers.push(l);selected=l.id;}
   changed();await persist();status(files.length+' image'+(files.length===1?'':'s')+' added.');await library();
 });};
-$('name').oninput=()=>{scene.name=$('name').value.trim()||'Untitled composition';schedule();};
+$('name').oninput=()=>{scene.name=$('name').value.trim();schedule();};
 $('save').onclick=()=>run(async()=>{await persist();await library();status('Saved on this device.');});
-$('new').onclick=()=>run(async()=>{await persist();await openProject(blank());await persist();await library();status('New composition.');});
-function undoRedo(from,to){if(!from.length||busy)return;to.push(clone(scene));scene=from.pop();if(!layer())selected=scene.layers.at(-1)?.id??null;$('name').value=scene.name;changed();}
+$('new').onclick=()=>run(async()=>{await persist();await openProject(blank());await persist();await library();openDrawer('layerPanel');window.scrollTo(0,0);status('New composition.');});
+function undoRedo(from,to){if(!from.length||busy)return;to.push(clone(scene));const number=scene.number;scene=from.pop();scene.number=number;if(!layer())selected=scene.layers.at(-1)?.id??null;$('name').value=customName(scene);$('name').placeholder=scene.number?projectTitle({...scene,name:''}):'Auto-numbered if blank';changed();}
 $('undo').onclick=()=>undoRedo(undo,redo);$('redo').onclick=()=>undoRedo(redo,undo);
 $('preset').onchange=e=>{if(!e.target.value||busy)return;checkpoint();const [w,h]=e.target.value.split('x').map(Number);
   const q=Math.min(w/scene.width,h/scene.height);scene.width=w;scene.height=h;for(const l of scene.layers)l.scale*=q;e.target.value='';changed();};
@@ -285,7 +290,36 @@ c.onpointerup=c.onpointercancel=c.onlostpointercapture=e=>{
 function download(blob,name){
   const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),30000);
 }
-$('export').onclick=()=>{draw();flushAutosave();c.toBlob(b=>{if(b)download(b,'composition.png');else status('Could not export this canvas.');},'image/png');};
+let lastImage=null;
+const makePng=()=>new Promise((ok,no)=>c.toBlob(blob=>blob?ok(blob):no(Error('Could not render the image.')),'image/png'));
+const shareData=file=>({files:[file]});
+function canShareFile(file){
+  try{return typeof navigator.share==='function'&&navigator.canShare?.(shareData(file))===true;}
+  catch{return false;}
+}
+function imageMenu(file){lastImage=file;$('imageShare').hidden=!canShareFile(file);$('imageActions').showModal();}
+$('imageClose').onclick=()=>$('imageActions').close();
+$('imageDownload').onclick=()=>{if(lastImage)download(lastImage,lastImage.name);$('imageActions').close();};
+$('imageShare').onclick=async()=>{
+  if(!lastImage)return;
+  try{await navigator.share(shareData(lastImage));$('imageActions').close();}
+  catch(e){if(e.name==='AbortError')$('imageActions').close();else {$('imageShare').hidden=true;}}
+};
+$('export').onclick=()=>run(async()=>{
+  if(!scene.layers.length)return;
+  $('export').disabled=true;
+  try{
+    draw();
+    const png=await makePng();
+    await persist(png);
+    const name=projectTitle(scene);
+    const file=new File([png],name.replace(/[\/:*?"<>|]/g,'-')+'.png',{type:'image/png'});
+    status(name+' saved to Gallery.');
+    if(!canShareFile(file)){download(file,file.name);return;}
+    try{await navigator.share(shareData(file));}
+    catch(e){if(e.name!=='AbortError')imageMenu(file);}
+  }finally{$('export').disabled=!scene.layers.length;}
+});
 const dataURL=b=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=no;r.readAsDataURL(b);});
 $('backup').onclick=()=>run(async()=>{
   const snapshot=clone(scene), assets={};
