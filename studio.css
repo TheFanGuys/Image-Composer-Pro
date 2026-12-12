@@ -41,3 +41,6 @@ button.toolIcon#delete{color:#ffb5a6}
 .shapeQuick button{font-size:23px;line-height:1;min-width:44px;touch-action:manipulation}
 .shapeSliders input{touch-action:none}
 .shapeSliders output{float:right;color:var(--hot);font-variant-numeric:tabular-nums}
+
+/* Selection feedback lives outside the drawing, so PNGs stay clean. */
+#selectionRing{position:absolute;pointer-events:none;border:1.5px dashed #ffdb8f;box-shadow:0 0 0 1px #15151580;z-index:1}
