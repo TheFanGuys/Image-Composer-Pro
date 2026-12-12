@@ -5,7 +5,7 @@ export function valid(s){
 }
 export function size(s){return ['arrow','double','oval','rectangle','round'].includes(s.kind)?[288,176]:[240,240];}
 function polygon(c,points){c.moveTo(...points[0]);for(const v of points.slice(1))c.lineTo(...v);c.closePath();}
-export function paintShape(c,s){
+export function traceShape(c,s){
  const [w,h]=size(s),x=w/2,y=h/2;
  c.beginPath();
  switch(s.kind){
@@ -22,6 +22,10 @@ export function paintShape(c,s){
    polygon(c,Array.from({length:n},(_,i)=>{const a=i*2*Math.PI/n-Math.PI/2,k=n===10&&i%2?.43:1;return [Math.cos(a)*x*k,Math.sin(a)*y*k];}));break;
   }
  }
+}
+export function paintShape(c,s){
+ const [w,h]=size(s),x=w/2,y=h/2;
+ traceShape(c,s);
  if(s.fill!=='outline'){
   if(s.fill==='gradient'){
    const a=s.direction*Math.PI/180,dx=Math.cos(a),dy=Math.sin(a),d=Math.abs(dx)*x+Math.abs(dy)*y;
