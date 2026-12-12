@@ -49,6 +49,7 @@ function hitAt(p){
       if((l.shape.fill!=='outline'&&pickCtx.isPointInPath(x,y))||
         ((l.shape.border||l.shape.fill==='outline')&&pickCtx.isPointInStroke(x,y)))return l;
     }else if(w&&x>=-w/2&&x<w/2&&y>=-h/2&&y<h/2){
+      if(l.photoBorder?.on&&Math.min(w/2-Math.abs(x),h/2-Math.abs(y))<=borderWidth(l,w,h))return l;
       pickCtx.clearRect(0,0,1,1);
       pickCtx.drawImage(layerImage(l),Math.floor(x+w/2),Math.floor(y+h/2),1,1,0,0,1,1);
       if(pickCtx.getImageData(0,0,1,1).data[3]>12)return l;
@@ -67,6 +68,15 @@ function selectionRing(){
   ring.style.transform='translate(-50%,-50%) rotate('+l.angle+'deg)';
 }
 if(typeof ResizeObserver==='function')new ResizeObserver(selectionRing).observe(c);
+const basePhotoBorder={on:false,color:'#ffffff',width:3};
+function borderWidth(l,w,h){return Math.min(w,h)*(l.photoBorder?.width||3)/100;}
+function drawPhotoBorder(l,w,h){
+  if(!l.photoBorder?.on)return;
+  const n=borderWidth(l,w,h);
+  ctx.fillStyle=l.photoBorder.color;
+  ctx.beginPath();ctx.rect(-w/2,-h/2,w,h);ctx.rect(-w/2+n,-h/2+n,w-2*n,h-2*n);
+  ctx.fill('evenodd');
+}
 function draw(){
   if(c.width!==scene.width)c.width=scene.width;
   if(c.height!==scene.height)c.height=scene.height;
@@ -78,7 +88,7 @@ function draw(){
     ctx.scale(l.scale*l.flip,l.scale*l.flipY);ctx.globalAlpha=l.opacity;
     if(l.shape){paintShape(ctx,l.shape);ctx.restore();continue;}
     const image=layerImage(l);
-    ctx.drawImage(image,-im.width/2,-im.height/2);ctx.restore();
+    ctx.drawImage(image,-im.width/2,-im.height/2);drawPhotoBorder(l,im.width,im.height);ctx.restore();
   }
   selectionRing();
 }
@@ -100,6 +110,7 @@ function sync(){
   $('cutout').disabled||=!!l?.shape;
   $('layerControls').hidden=!l;
   $('photoOnly').hidden=!l||!!l.shape;
+  syncPhotoBorder(l);
   $('noLayers').hidden=!!l;
   $('shapeHint').hidden=!!l?.shape;
   $('jumpShape').hidden=!l?.shape;
@@ -147,6 +158,29 @@ function flushAutosave(){
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')flushAutosave();});
 window.addEventListener('pagehide',flushAutosave);
 function changed(){sync();schedule();}
+function syncPhotoBorder(l){
+  const visible=!!l&&!l.shape,b=l?.photoBorder||basePhotoBorder;
+  $('photoBorder').hidden=!visible;
+  $('photoBorderOptions').hidden=!b.on;
+  $('photoBorderOn').checked=b.on;
+  if($('photoBorderColor').value!==b.color)$('photoBorderColor').value=b.color;
+  if(Number($('photoBorderWidth').value)!==b.width)$('photoBorderWidth').value=b.width;
+  $('photoBorderValue').textContent=b.width+'%';
+  for(const key of ['photoBorderOn','photoBorderColor','photoBorderWidth'])$(key).disabled=!visible||l.locked;
+}
+const validPhotoBorder=b=>b&&typeof b.on==='boolean'&&typeof b.color==='string'&&/^#[0-9a-f]{6}$/i.test(b.color)&&Number.isInteger(b.width)&&b.width>=1&&b.width<=20;
+function setPhotoBorder(field,value,historyStep=true){
+  const l=layer();if(!l||l.shape||l.locked||busy)return;
+  const b=l.photoBorder||basePhotoBorder;if(b[field]===value)return;
+  if(historyStep)checkpoint();l.photoBorder={...b,[field]:value};changed();
+}
+$('photoBorderOn').onchange=e=>setPhotoBorder('on',e.target.checked);
+$('photoBorderColor').onchange=e=>setPhotoBorder('color',e.target.value);
+let borderDrag=false;
+$('photoBorderWidth').onpointerdown=()=>{borderDrag=false;};
+$('photoBorderWidth').oninput=e=>{setPhotoBorder('width',Number(e.target.value),!borderDrag);borderDrag=true;};
+$('photoBorderWidth').onchange=()=>{borderDrag=false;};
+$('photoBorderWidth').onkeydown=()=>{borderDrag=false;};
 function mutate(fn){const l=layer();if(!l||busy)return;checkpoint();fn(l);changed();}
 async function decode(blob){
   const u=URL.createObjectURL(blob);
@@ -356,7 +390,7 @@ async function restoreImport(file){
       prepared.set(key,{key:id(),blob,im:await decode(blob)});
     }
     const {name,x,y,scale,angle,opacity,flip,flipY,hidden,locked}=v;
-    clean.layers.push({id:id(),asset:prepared.get(v.asset).key,name:name.slice(0,160),...(v.mask?{mask:prepared.get(v.mask).key,feather:v.feather,...(v.rawMask?{rawMask:prepared.get(v.rawMask).key,...(v.edgeSettings&&[v.edgeSettings.smooth,v.edgeSettings.feather].every(x=>Number.isFinite(x)&&x>=0&&x<=5)?{edgeSettings:{smooth:v.edgeSettings.smooth,feather:v.edgeSettings.feather}}:{})}:{})}:{}),x,y,scale,angle,opacity,flip,flipY,hidden:!!hidden,locked:!!locked});
+    clean.layers.push({id:id(),asset:prepared.get(v.asset).key,name:name.slice(0,160),...(validPhotoBorder(v.photoBorder)?{photoBorder:{on:v.photoBorder.on,color:v.photoBorder.color,width:v.photoBorder.width}}:{}),...(v.mask?{mask:prepared.get(v.mask).key,feather:v.feather,...(v.rawMask?{rawMask:prepared.get(v.rawMask).key,...(v.edgeSettings&&[v.edgeSettings.smooth,v.edgeSettings.feather].every(x=>Number.isFinite(x)&&x>=0&&x<=5)?{edgeSettings:{smooth:v.edgeSettings.smooth,feather:v.edgeSettings.feather}}:{})}:{})}:{}),x,y,scale,angle,opacity,flip,flipY,hidden:!!hidden,locked:!!locked});
   }
   await persist();
   for(const {key,blob,im} of prepared.values()){bitmaps.set(key,im);assetCache.set(key,blob);}
