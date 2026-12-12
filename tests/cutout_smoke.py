@@ -7,7 +7,7 @@ ImageDraw.Draw(im).ellipse((65,42,175,200),fill=(238,118,40))
 f=io.BytesIO();im.save(f,'PNG')
 with sync_playwright() as p:
  b=p.chromium.launch(executable_path=os.environ.get('CHROMIUM','/usr/bin/chromium'),args=['--no-sandbox'])
- ctx=b.new_context(viewport={'width':390,'height':844})
+ ctx=b.new_context(viewport={'width':390,'height':590},has_touch=True,is_mobile=True)
  page=ctx.new_page();page.goto('http://localhost:8765/')
  page.wait_for_function('navigator.serviceWorker.controller !== null')
  page.locator('#images').set_input_files(dict(name='test.png',mimeType='image/png',buffer=f.getvalue()))
@@ -17,14 +17,32 @@ with sync_playwright() as p:
  cv=page.locator('#cutPreview');box=cv.bounding_box()
  def point(x,y):return box['x']+x/240*box['width'],box['y']+y/240*box['height']
  points=[(33,33),(100,25),(200,30),(211,110),(205,220),(120,224),(35,220),(30,110),(33,33)]
- page.mouse.move(*point(*points[0]));page.mouse.down()
- for pos in points[1:]:page.mouse.move(*point(*pos),steps=4)
- page.mouse.up();page.locator('#detect').click()
+ cdp=ctx.new_cdp_session(page)
+ def touch(kind,pt=None):
+  cdp.send('Input.dispatchTouchEvent',{'type':kind,'touchPoints':[] if pt is None else [{'x':pt[0],'y':pt[1],'id':0}]})
+ positions=lambda:page.evaluate('({page:window.scrollY,dialog:document.querySelector("#cutDialog").scrollTop})')
+ before=positions()
+ assert page.locator('html').evaluate("(el)=>el.classList.contains('cutout-open')")
+ touch('touchStart',point(*points[0]))
+ for pos in points[1:]:touch('touchMove',point(*pos))
+ touch('touchEnd')
+ assert positions()==before
+ # Exercise the non-passive mobile fallback without locking the dialog's controls.
+ assert page.evaluate("""() => {
+  const canvas=document.querySelector('#cutPreview');
+  canvas.dispatchEvent(new Event('touchstart',{bubbles:true,cancelable:true}));
+  const blocked=!canvas.dispatchEvent(new Event('touchmove',{bubbles:true,cancelable:true}));
+  canvas.dispatchEvent(new TouchEvent('touchend',{bubbles:true,touches:[]}));
+  const control=document.querySelector('#detect');
+  return blocked&&control.dispatchEvent(new Event('touchmove',{bubbles:true,cancelable:true}));
+ }""")
+ page.locator('#detect').click()
  expect(page.locator('#cutStatus')).to_contain_text('Refine the edges',timeout=13500)
  expect(page.locator('#smoothEdge')).to_be_enabled()
  page.locator('#smoothEdge').fill('3')
  page.locator('#applyCut').click()
  expect(page.locator('#status')).to_have_text('Cutout applied. Original kept.')
+ expect(page.locator('html')).not_to_have_class('cutout-open')
  def px(x,y):return page.evaluate('([x,y])=>Array.from(document.querySelector("#stage").getContext("2d").getImageData(x,y,1,1).data)',[x,y])
  assert px(300,380)[3]==0 # inside drawn loop but far from subject
  assert px(600,450)==[238,118,40,255]

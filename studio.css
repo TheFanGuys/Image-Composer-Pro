@@ -48,3 +48,8 @@ button.toolIcon#delete{color:#ffb5a6}
 .finishActions{display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end}
 #creationsTitle{scroll-margin-top:70px}
 @media(max-width:380px){.intro{align-items:start;flex-wrap:wrap}.finishActions{justify-content:flex-start}}
+
+/* The modal can scroll from its controls, never from the lasso surface. */
+html.cutout-open,html.cutout-open body{overflow:hidden;overscroll-behavior:none}
+#cutDialog{overscroll-behavior:contain}
+#cutPreview{touch-action:none;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
