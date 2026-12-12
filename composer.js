@@ -33,13 +33,19 @@ function draw(){
     ctx.drawImage(image,-im.width/2,-im.height/2);ctx.restore();
   }
 }
+function setIconState(id,on,offLabel,onLabel){
+  const button=$(id),[off,active]=button.querySelectorAll('svg'),label=on?onLabel:offLabel;
+  button.title=label;button.setAttribute('aria-label',label);
+  off.toggleAttribute('hidden',on);active.toggleAttribute('hidden',!on);
+}
 function sync(){
   draw();const l=layer(), items=$('layers');
   $('empty').hidden=!!scene.layers.length;
   $('export').disabled=!scene.layers.length;
   $('dimensions').textContent=scene.width+' × '+scene.height+' px';
   $('undo').disabled=!undo.length;$('redo').disabled=!redo.length;
-  $('hide').textContent=l?.hidden?'Show':'Hide';$('lock').textContent=l?.locked?'Unlock':'Lock';
+  setIconState('hide',!!l?.hidden,'Hide layer','Show layer');
+  setIconState('lock',!!l?.locked,'Lock layer','Unlock layer');
   for(const k of changeIds)$(k).disabled=!l||(l.locked&&!['lock','hide'].includes(k));
   for(const k of settings)if(l)$(k).value=l[k]*factors[k];
   $('cutout').disabled||=!!l?.shape;

@@ -19,3 +19,8 @@ dialog{max-width:min(700px,96vw);max-height:93dvh;overflow:auto;background:#2022
 .addShapeRow select{flex:1;min-width:0}
 @media(min-width:751px){aside{position:sticky;top:12px;align-self:start;max-height:calc(100dvh - 24px);overflow:auto}}
 @media(max-width:750px){aside{margin-top:4px}.canvasBar,.intro{font-size:14px}.mat canvas{max-height:39dvh}.drawerTabs{position:sticky;top:0;z-index:2}}
+
+/* Compact symbols with full-size touch targets. */
+button.toolIcon{display:inline-grid;place-items:center;padding:0;width:44px;height:44px;min-width:44px;flex:none}
+button.toolIcon svg{pointer-events:none}
+button.toolIcon#delete{color:#ffb5a6}

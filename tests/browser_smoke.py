@@ -26,7 +26,12 @@ with sync_playwright() as p:
     expect(page.locator('#status')).to_have_text('2 images added.')
     assert page.evaluate("Array.from(document.querySelector('canvas').getContext('2d').getImageData(600,450,1,1).data)") == [0,0,255,255]
     page.locator('#layerActions summary').click()
-    page.locator('#hide').click()
+    expect(page.get_by_role('button',name='Hide layer')).to_be_visible()
+    assert page.get_by_role('button',name='Undo',exact=True).bounding_box()['width'] == 44
+    assert page.get_by_role('button',name='Redo',exact=True).bounding_box()['height'] == 44
+    assert page.locator('#undo svg').count() == 1 and page.locator('#redo svg').count() == 1
+    page.get_by_role('button',name='Hide layer').click()
+    expect(page.get_by_role('button',name='Show layer')).to_be_visible()
     assert page.evaluate("Array.from(document.querySelector('canvas').getContext('2d').getImageData(600,450,1,1).data)") == [255,0,0,255]
     page.locator('#undo').click()
     page.locator('#redo').click()
