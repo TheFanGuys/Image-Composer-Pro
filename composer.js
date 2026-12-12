@@ -1,0 +1,214 @@
+import {put,get,all,id,storage} from './store.js';
+import {cutLayer} from './cutout.js';
+const $=s=>document.getElementById(s), c=$('stage'), ctx=c.getContext('2d');
+const blank=()=>({id:id(),name:'Untitled composition',width:1200,height:900,layers:[]});
+const clone=structuredClone;
+let scene=blank(), selected=null, undo=[], redo=[], busy=false, timer, pending=Promise.resolve(), ready=false;
+const bitmaps=new Map(), assetCache=new Map(), renderMasks=new Map();
+const status=s=>$('status').textContent=s;
+const layer=()=>scene.layers.find(x=>x.id===selected);
+const cap=(n,a,b)=>Math.min(b,Math.max(a,n));
+const settings=['scale','angle','opacity'];
+const factors={scale:100,angle:1,opacity:100};
+const changeIds=['up','down','duplicate','delete','hide','lock','flip','flipY','fit','cutout','clearMask',...settings];
+function checkpoint(){undo.push(clone(scene));if(undo.length>45)undo.shift();redo=[];}
+function draw(){
+  if(c.width!==scene.width)c.width=scene.width;
+  if(c.height!==scene.height)c.height=scene.height;
+  ctx.clearRect(0,0,c.width,c.height);
+  for(const l of scene.layers){
+    const im=bitmaps.get(l.asset);
+    if(l.hidden||!im)continue;
+    ctx.save();ctx.translate(l.x*c.width,l.y*c.height);ctx.rotate(l.angle*Math.PI/180);
+    ctx.scale(l.scale*l.flip,l.scale*l.flipY);ctx.globalAlpha=l.opacity;
+    const image=l.mask?renderMasks.get(l.asset+':'+l.mask+':'+l.feather)||im:im;
+    ctx.drawImage(image,-im.width/2,-im.height/2);ctx.restore();
+  }
+}
+function sync(){
+  draw();const l=layer(), items=$('layers');
+  $('empty').hidden=!!scene.layers.length;
+  $('export').disabled=!scene.layers.length;
+  $('dimensions').textContent=scene.width+' × '+scene.height+' px';
+  $('undo').disabled=!undo.length;$('redo').disabled=!redo.length;
+  $('hide').textContent=l?.hidden?'Show':'Hide';$('lock').textContent=l?.locked?'Unlock':'Lock';
+  for(const k of changeIds)$(k).disabled=!l||(l.locked&&!['lock','hide'].includes(k));
+  for(const k of settings)if(l)$(k).value=l[k]*factors[k];
+  $('clearMask').disabled=!l?.mask||l.locked;
+  const buttons=[...scene.layers].reverse().map(x=>{
+    const b=document.createElement('button');b.textContent=x.name+(x.hidden?' · hidden':'')+(x.locked?' · locked':'');
+    b.setAttribute('aria-pressed',x.id===selected);b.onclick=()=>{selected=x.id;sync();};return b;
+  });
+  items.replaceChildren(...buttons);
+}
+function schedule(){
+  if(!ready)return;
+  clearTimeout(timer);timer=setTimeout(()=>persist().catch(()=>status('Local autosave failed. Back up this project.')),300);
+}
+function persist(){
+  clearTimeout(timer);const record=clone(scene);
+  const write=pending.catch(()=>{}).then(async()=>{
+    await storage('projects','readwrite',t=>{t.put({...record,updated:Date.now()},record.id);return t.put(record.id,'active');});
+  });
+  pending=write;return write;
+}
+function changed(){sync();schedule();}
+function mutate(fn){const l=layer();if(!l||busy)return;checkpoint();fn(l);changed();}
+async function decode(blob){
+  const u=URL.createObjectURL(blob);
+  try{const im=new Image();im.src=u;await im.decode();if(!im.naturalWidth||im.naturalWidth*im.naturalHeight>42e6)throw Error('Image is too large for this editor. Resize it first.');return im;}
+  finally{URL.revokeObjectURL(u);}
+}
+async function openProject(record){
+  for(const asset of new Set(record.layers.flatMap(l=>l.mask?[l.asset,l.mask]:[l.asset])))if(!bitmaps.has(asset)){
+    const blob=await get('assets',asset);if(!blob)throw Error('A saved image is missing.');
+    bitmaps.set(asset,await decode(blob));assetCache.set(asset,blob);
+  }
+  for(const l of record.layers)makeMaskBitmap(l);
+  scene=clone(record);delete scene.updated;selected=scene.layers.at(-1)?.id??null;
+  $('name').value=scene.name;undo=[];redo=[];sync();
+}
+async function library(){
+  const records=(await all('projects')).filter(x=>x&&typeof x==='object'&&(x.layers.length||x.name!=='Untitled composition')).sort((a,b)=>b.updated-a.updated);
+  $('projects').replaceChildren(...records.slice(0,30).map(p=>{
+    const b=document.createElement('button');b.textContent=p.name;b.onclick=()=>run(async()=>{await persist();await openProject(await get('projects',p.id));await persist();status('Project opened.');});return b;
+  }));
+}
+async function run(job){
+  if(busy||!ready)return;
+  busy=true;try{await job();}catch(e){status(e.message||'Could not complete this action.');}finally{busy=false;}
+}
+const fit=l=>{const im=bitmaps.get(l.asset);l.scale=Math.min(scene.width/im.width,scene.height/im.height);l.x=l.y=.5;};
+function makeLayer(asset,name){const l={id:id(),asset,name,x:.5,y:.5,scale:1,angle:0,opacity:1,flip:1,flipY:1,hidden:false,locked:false};fit(l);if(scene.layers.length)l.scale*=.62;return l;}
+$('images').onchange=e=>{const files=[...e.target.files];e.target.value='';run(async()=>{
+  if(!files.length)return;
+  if(scene.layers.length+files.length>50)throw Error('This project can hold up to 50 layers.');
+  const prepared=[];
+  for(const f of files){
+    if(f.size>30*1024*1024)throw Error('Use images smaller than 30 MB.');
+    const im=await decode(f), key=id();prepared.push([f,im,key]);
+  }
+  await storage('assets','readwrite',t=>{for(const [f,,key] of prepared)t.put(f,key);return t.count();});
+  checkpoint();
+  for(const [f,im,key] of prepared){assetCache.set(key,f);bitmaps.set(key,im);const l=makeLayer(key,f.name);scene.layers.push(l);selected=l.id;}
+  changed();await persist();status(files.length+' image'+(files.length===1?'':'s')+' added.');await library();
+});};
+$('name').oninput=()=>{scene.name=$('name').value.trim()||'Untitled composition';schedule();};
+$('save').onclick=()=>run(async()=>{await persist();await library();status('Saved on this device.');});
+$('new').onclick=()=>run(async()=>{await persist();await openProject(blank());await persist();await library();status('New composition.');});
+function undoRedo(from,to){if(!from.length||busy)return;to.push(clone(scene));scene=from.pop();if(!layer())selected=scene.layers.at(-1)?.id??null;$('name').value=scene.name;changed();}
+$('undo').onclick=()=>undoRedo(undo,redo);$('redo').onclick=()=>undoRedo(redo,undo);
+$('preset').onchange=e=>{if(!e.target.value||busy)return;checkpoint();const [w,h]=e.target.value.split('x').map(Number);
+  const q=Math.min(w/scene.width,h/scene.height);scene.width=w;scene.height=h;for(const l of scene.layers)l.scale*=q;e.target.value='';changed();};
+$('hide').onclick=()=>mutate(l=>l.hidden=!l.hidden);$('lock').onclick=()=>mutate(l=>l.locked=!l.locked);
+$('flip').onclick=()=>mutate(l=>l.flip*=-1);$('flipY').onclick=()=>mutate(l=>l.flipY*=-1);$('fit').onclick=()=>mutate(fit);
+$('duplicate').onclick=()=>{if(scene.layers.length>=50)return status('This project already has 50 layers.');
+  mutate(l=>{const n={...l,id:id(),x:l.x+.03,y:l.y+.03};scene.layers.splice(scene.layers.indexOf(l)+1,0,n);selected=n.id;});};
+$('delete').onclick=()=>mutate(l=>{scene.layers=scene.layers.filter(x=>x!==l);selected=scene.layers.at(-1)?.id??null;});
+for(const [key,step] of [['up',1],['down',-1]])$(key).onclick=()=>mutate(l=>{
+  const i=scene.layers.indexOf(l),j=i+step;if(j>=0&&j<scene.layers.length)[scene.layers[i],scene.layers[j]]=[scene.layers[j],scene.layers[i]];
+});
+for(const k of settings){
+  $(k).onpointerdown=()=>{if(layer()&&!busy)checkpoint();};
+  $(k).onkeydown=e=>{if(layer()&&!busy&&['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End','PageUp','PageDown'].includes(e.key))checkpoint();};
+  $(k).oninput=e=>{if(layer()&&!busy){layer()[k]=Number(e.target.value)/factors[k];changed();}};
+}
+const pts=new Map();let prev=null;
+const point=e=>{const r=c.getBoundingClientRect();return {x:(e.clientX-r.left)*c.width/r.width,y:(e.clientY-r.top)*c.height/r.height};};
+function geometry(){
+  const [a,b]=pts.values();return b?{x:(a.x+b.x)/2,y:(a.y+b.y)/2,d:Math.hypot(a.x-b.x,a.y-b.y),t:Math.atan2(b.y-a.y,b.x-a.x)}:{...a,d:0,t:0};
+}
+c.onpointerdown=e=>{if(busy||!layer()||layer().locked||pts.size===2||e.button!==0)return;if(!pts.size)checkpoint();c.setPointerCapture(e.pointerId);pts.set(e.pointerId,point(e));prev=geometry();};
+c.onpointermove=e=>{
+  if(!pts.has(e.pointerId)||!layer())return;pts.set(e.pointerId,point(e));
+  const g=geometry(), l=layer();
+  if(prev.d>1&&g.d>1){
+    const ratio=cap(l.scale*g.d/prev.d,.005,20)/l.scale, rad=g.t-prev.t, dx=l.x*c.width-prev.x,dy=l.y*c.height-prev.y;
+    l.x=(g.x+ratio*(dx*Math.cos(rad)-dy*Math.sin(rad)))/c.width;l.y=(g.y+ratio*(dx*Math.sin(rad)+dy*Math.cos(rad)))/c.height;
+    l.scale*=ratio;l.angle=((l.angle+rad*180/Math.PI+540)%360)-180;
+  }else{l.x+=(g.x-prev.x)/c.width;l.y+=(g.y-prev.y)/c.height;}
+  draw();prev=g;
+};
+c.onpointerup=c.onpointercancel=c.onlostpointercapture=e=>{if(pts.delete(e.pointerId)){prev=pts.size?geometry():null;if(!pts.size)changed();}};
+function download(blob,name){
+  const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),30000);
+}
+$('export').onclick=()=>{draw();c.toBlob(b=>{if(b)download(b,'composition.png');else status('Could not export this canvas.');},'image/png');};
+const dataURL=b=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=no;r.readAsDataURL(b);});
+$('backup').onclick=()=>run(async()=>{
+  const snapshot=clone(scene), assets={};
+  for(const key of new Set(snapshot.layers.flatMap(x=>x.mask?[x.asset,x.mask]:[x.asset])))assets[key]=await dataURL(assetCache.get(key));
+  download(new Blob([JSON.stringify({format:'icp-project',version:1,scene:snapshot,assets})],{type:'application/json'}),'composition-backup.json');status('Project backup exported.');
+});
+const inlineImage=/^data:image\/[a-z0-9.+-]+;base64,/i;
+async function restoreImport(file){
+  if(!file||file.size>160*1024*1024)throw Error('Backup file is missing or too large.');
+  const p=JSON.parse(await file.text());let record,assets;
+  if(p?.format==='icp-project'&&p.version===1){record=p.scene;assets=p.assets;}
+  else if(Array.isArray(p?.L)&&p.L.length===2&&p.w&&p.h){
+    record={...blank(),width:p.w,height:p.h,name:'Restored classic project'}; assets={};
+    for(const a of p.L.filter(Boolean)){const key=id();assets[key]=a.src;record.layers.push({asset:key,name:'Classic layer',x:a.x/p.w,y:a.y/p.h,scale:a.scale,angle:a.angle,opacity:a.opacity,flip:a.fx,flipY:a.fy,hidden:!!a.hidden,locked:false});}
+  }else throw Error('Not an Image Composer backup.');
+  if(!record||!assets||typeof assets!=='object'||typeof record.name!=='string'||!Array.isArray(record.layers)||record.layers.length>50||
+    ![record.width,record.height].every(x=>Number.isInteger(x)&&x>=1&&x<=6000)||record.width*record.height>28e6)throw Error('Invalid canvas or layer count.');
+  const prepared=new Map(), clean={...blank(),name:record.name.slice(0,100),width:record.width,height:record.height};
+  for(const v of record.layers){
+    if(!v||typeof v.name!=='string'||typeof v.asset!=='string'||!Object.hasOwn(assets,v.asset)||
+      ![v.x,v.y,v.scale,v.angle,v.opacity].every(Number.isFinite)||v.scale<=0||v.scale>20||v.opacity<0||v.opacity>1||
+      Math.abs(v.x)>1000||Math.abs(v.y)>1000||![1,-1].includes(v.flip)||![1,-1].includes(v.flipY))throw Error('Invalid layer in backup.');
+    if(v.mask!=null&&(typeof v.mask!=='string'||!Object.hasOwn(assets,v.mask)||!Number.isFinite(v.feather)||v.feather<0||v.feather>5))throw Error('Invalid mask in backup.');
+    for(const key of (v.mask?[v.asset,v.mask]:[v.asset]))if(!prepared.has(key)){
+      const src=assets[key];if(typeof src!=='string'||!inlineImage.test(src))throw Error('Backup contains a nonlocal image reference.');
+      const blob=await (await fetch(src)).blob();if(blob.size>30*1024*1024)throw Error('Backup image is too large.');
+      prepared.set(key,{key:id(),blob,im:await decode(blob)});
+    }
+    const {name,x,y,scale,angle,opacity,flip,flipY,hidden,locked}=v;
+    clean.layers.push({id:id(),asset:prepared.get(v.asset).key,name:name.slice(0,160),...(v.mask?{mask:prepared.get(v.mask).key,feather:v.feather}:{}),x,y,scale,angle,opacity,flip,flipY,hidden:!!hidden,locked:!!locked});
+  }
+  await persist();
+  for(const {key,blob,im} of prepared.values()){bitmaps.set(key,im);assetCache.set(key,blob);}
+  await storage('assets','readwrite',t=>{for(const {key,blob} of prepared.values())t.put(blob,key);return t.count();});
+  await openProject(clean);await persist();await library();status('Backup restored as a separate project.');
+}
+$('restore').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)run(()=>restoreImport(f));};
+sync();
+try{const active=await get('projects','active');if(active){const p=await get('projects',active);if(p)await openProject(p);}await library();ready=true;}
+catch(e){status('Local storage could not be opened. Try a regular browser window.');}
+if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});
+function makeMaskBitmap(l){
+ if(!l.mask)return;
+ const key=l.asset+':'+l.mask+':'+l.feather;if(renderMasks.has(key))return;
+ const im=bitmaps.get(l.asset),mask=bitmaps.get(l.mask),cv=document.createElement('canvas');
+ cv.width=im.width;cv.height=im.height;
+ const x=cv.getContext('2d'),q=im.width/mask.width;
+ if(l.feather>0&&'filter'in x)x.filter='blur('+l.feather*q+'px)';
+ x.drawImage(mask,0,0,cv.width,cv.height);if('filter'in x)x.filter='none';
+ x.globalCompositeOperation='source-in';x.drawImage(im,0,0);
+ renderMasks.set(key,cv);
+}
+$('cutout').onclick=()=>{const l=layer();if(!l||l.locked||busy)return;
+ cutLayer(bitmaps.get(l.asset),bitmaps.get(l.mask),async(blob,feather)=>{
+  const key=id(),im=await decode(blob);
+  await put('assets',key,blob);assetCache.set(key,blob);bitmaps.set(key,im);
+  checkpoint();l.mask=key;l.feather=feather;makeMaskBitmap(l);changed();await persist();status('Cutout applied. Original kept.');
+ });
+};
+$('clearMask').onclick=()=>mutate(l=>{delete l.mask;delete l.feather;});
+const vaultId=new URL(location.href).searchParams.get('vault');
+if(vaultId)await run(async()=>{
+  if(scene.layers.length>=50)throw Error('This project already has 50 layers.');
+  const old=await new Promise((ok,no)=>{
+    const r=indexedDB.open('meme-vault',1);
+    r.onupgradeneeded=()=>r.result.createObjectStore('images',{keyPath:'id'});
+    r.onerror=()=>no(r.error);
+    r.onsuccess=()=>{
+      const db=r.result,q=db.transaction('images').objectStore('images').get(vaultId);
+      q.onsuccess=()=>{db.close();ok(q.result);};q.onerror=()=>{db.close();no(q.error);};
+    };
+  });
+  if(!old||!inlineImage.test(old.data))throw Error('That vault image is not saved on this device.');
+  const blob=await (await fetch(old.data)).blob(), im=await decode(blob), key=id();
+  await put('assets',key,blob);bitmaps.set(key,im);assetCache.set(key,blob);
+  checkpoint();const l=makeLayer(key,old.name);scene.layers.push(l);selected=l.id;
+  changed();await persist();await library();history.replaceState(null,'',new URL('./',location.href));status('Vault image added as a layer.');
+});
