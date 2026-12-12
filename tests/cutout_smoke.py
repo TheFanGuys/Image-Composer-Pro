@@ -21,6 +21,8 @@ with sync_playwright() as p:
  for pos in points[1:]:page.mouse.move(*point(*pos),steps=4)
  page.mouse.up();page.locator('#detect').click()
  expect(page.locator('#cutStatus')).to_contain_text('Refine the edges',timeout=13500)
+ expect(page.locator('#smoothEdge')).to_be_enabled()
+ page.locator('#smoothEdge').fill('3')
  page.locator('#applyCut').click()
  expect(page.locator('#status')).to_have_text('Cutout applied. Original kept.')
  def px(x,y):return page.evaluate('([x,y])=>Array.from(document.querySelector("#stage").getContext("2d").getImageData(x,y,1,1).data)',[x,y])
