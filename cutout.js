@@ -38,6 +38,7 @@ export function cutLayer(original, existing, apply, settings={}){
  cleaned=plane(w,h);source=context(base).getImageData(0,0,w,h).data;
  mask=existing?plane(w,h):null;if(mask)context(mask).drawImage(existing,0,0,w,h);
  el('detect').disabled=false;message('');redraw();d.showModal();
+ document.documentElement.classList.add('cutout-open');
 }
 el('drawLoop').onclick=()=>{mode='loop';path=[];redraw();message('Draw around the subject.');};
 for(const [id,key] of [['keep','keep'],['erase','erase']])el(id).onclick=()=>{
@@ -47,7 +48,18 @@ for(const [id,key] of [['keep','keep'],['erase','erase']])el(id).onclick=()=>{
 const point=e=>{const b=canvas.getBoundingClientRect();return{x:(e.clientX-b.left)*canvas.width/b.width,y:(e.clientY-b.top)*canvas.height/b.height};};
 function paint(p1,p2){dirty=true;const x=context(mask);x.globalCompositeOperation=mode==='erase'?'destination-out':'source-over';
  x.strokeStyle=x.fillStyle='#fff';x.lineCap='round';x.lineWidth=Number(el('brush').value);x.beginPath();x.moveTo(p1.x,p1.y);x.lineTo(p2.x+.01,p2.y);x.stroke();}
-canvas.onpointerdown=e=>{if(pointer!=null)return;canvas.setPointerCapture(e.pointerId);pointer=e.pointerId;prior=point(e);
+// Safari can hand a touch to the dialog or viewport before pointer capture alone
+// would stop it. Cancel only gestures that start on the drawing surface.
+let drawingTouch=false;
+function blockGesture(e){if(e.cancelable)e.preventDefault();}
+canvas.addEventListener('touchstart',e=>{drawingTouch=true;},{passive:true});
+document.addEventListener('touchmove',e=>{if(d.open&&drawingTouch)blockGesture(e);},{capture:true,passive:false});
+function endTouch(e){if(!e.touches.length)drawingTouch=false;}
+document.addEventListener('touchend',endTouch,{capture:true,passive:true});
+document.addEventListener('touchcancel',endTouch,{capture:true,passive:true});
+for(const name of ['gesturestart','gesturechange'])canvas.addEventListener(name,blockGesture,{passive:false});
+d.addEventListener('close',()=>{if(d.open)return;drawingTouch=false;pointer=null;document.documentElement.classList.remove('cutout-open');});
+canvas.onpointerdown=e=>{if(pointer!=null||e.button!==0)return;if(e.cancelable)e.preventDefault();canvas.setPointerCapture(e.pointerId);pointer=e.pointerId;prior=point(e);
  if(mode==='loop')path=[prior];else paint(prior,prior);redraw(mode!=='loop');};
 canvas.onpointermove=e=>{if(pointer!==e.pointerId)return;const p=point(e);
  if(mode==='loop'){if(Math.hypot(p.x-prior.x,p.y-prior.y)>1)path.push(p);}else paint(prior,p);prior=p;redraw(mode!=='loop');};
