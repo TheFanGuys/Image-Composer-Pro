@@ -1,15 +1,16 @@
 import {put,get,all,id,storage} from './store.js';
+import {cutLayer} from './cutout.js';
 const $=s=>document.getElementById(s), c=$('stage'), ctx=c.getContext('2d');
 const blank=()=>({id:id(),name:'Untitled composition',width:1200,height:900,layers:[]});
 const clone=structuredClone;
 let scene=blank(), selected=null, undo=[], redo=[], busy=false, timer, pending=Promise.resolve(), ready=false;
-const bitmaps=new Map(), assetCache=new Map();
+const bitmaps=new Map(), assetCache=new Map(), renderMasks=new Map();
 const status=s=>$('status').textContent=s;
 const layer=()=>scene.layers.find(x=>x.id===selected);
 const cap=(n,a,b)=>Math.min(b,Math.max(a,n));
 const settings=['scale','angle','opacity'];
 const factors={scale:100,angle:1,opacity:100};
-const changeIds=['up','down','duplicate','delete','hide','lock','flip','flipY','fit',...settings];
+const changeIds=['up','down','duplicate','delete','hide','lock','flip','flipY','fit','cutout','clearMask',...settings];
 function checkpoint(){undo.push(clone(scene));if(undo.length>45)undo.shift();redo=[];}
 function draw(){
   if(c.width!==scene.width)c.width=scene.width;
@@ -20,7 +21,8 @@ function draw(){
     if(l.hidden||!im)continue;
     ctx.save();ctx.translate(l.x*c.width,l.y*c.height);ctx.rotate(l.angle*Math.PI/180);
     ctx.scale(l.scale*l.flip,l.scale*l.flipY);ctx.globalAlpha=l.opacity;
-    ctx.drawImage(im,-im.width/2,-im.height/2);ctx.restore();
+    const image=l.mask?renderMasks.get(l.asset+':'+l.mask+':'+l.feather)||im:im;
+    ctx.drawImage(image,-im.width/2,-im.height/2);ctx.restore();
   }
 }
 function sync(){
@@ -32,6 +34,7 @@ function sync(){
   $('hide').textContent=l?.hidden?'Show':'Hide';$('lock').textContent=l?.locked?'Unlock':'Lock';
   for(const k of changeIds)$(k).disabled=!l||(l.locked&&!['lock','hide'].includes(k));
   for(const k of settings)if(l)$(k).value=l[k]*factors[k];
+  $('clearMask').disabled=!l?.mask||l.locked;
   const buttons=[...scene.layers].reverse().map(x=>{
     const b=document.createElement('button');b.textContent=x.name+(x.hidden?' · hidden':'')+(x.locked?' · locked':'');
     b.setAttribute('aria-pressed',x.id===selected);b.onclick=()=>{selected=x.id;sync();};return b;
@@ -57,10 +60,11 @@ async function decode(blob){
   finally{URL.revokeObjectURL(u);}
 }
 async function openProject(record){
-  for(const asset of new Set(record.layers.map(l=>l.asset)))if(!bitmaps.has(asset)){
+  for(const asset of new Set(record.layers.flatMap(l=>l.mask?[l.asset,l.mask]:[l.asset])))if(!bitmaps.has(asset)){
     const blob=await get('assets',asset);if(!blob)throw Error('A saved image is missing.');
     bitmaps.set(asset,await decode(blob));assetCache.set(asset,blob);
   }
+  for(const l of record.layers)makeMaskBitmap(l);
   scene=clone(record);delete scene.updated;selected=scene.layers.at(-1)?.id??null;
   $('name').value=scene.name;undo=[];redo=[];sync();
 }
@@ -133,7 +137,7 @@ $('export').onclick=()=>{draw();c.toBlob(b=>{if(b)download(b,'composition.png');
 const dataURL=b=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=no;r.readAsDataURL(b);});
 $('backup').onclick=()=>run(async()=>{
   const snapshot=clone(scene), assets={};
-  for(const key of new Set(snapshot.layers.map(x=>x.asset)))assets[key]=await dataURL(assetCache.get(key));
+  for(const key of new Set(snapshot.layers.flatMap(x=>x.mask?[x.asset,x.mask]:[x.asset])))assets[key]=await dataURL(assetCache.get(key));
   download(new Blob([JSON.stringify({format:'icp-project',version:1,scene:snapshot,assets})],{type:'application/json'}),'composition-backup.json');status('Project backup exported.');
 });
 const inlineImage=/^data:image\/[a-z0-9.+-]+;base64,/i;
@@ -152,13 +156,14 @@ async function restoreImport(file){
     if(!v||typeof v.name!=='string'||typeof v.asset!=='string'||!Object.hasOwn(assets,v.asset)||
       ![v.x,v.y,v.scale,v.angle,v.opacity].every(Number.isFinite)||v.scale<=0||v.scale>20||v.opacity<0||v.opacity>1||
       Math.abs(v.x)>1000||Math.abs(v.y)>1000||![1,-1].includes(v.flip)||![1,-1].includes(v.flipY))throw Error('Invalid layer in backup.');
-    if(!prepared.has(v.asset)){
-      const src=assets[v.asset];if(typeof src!=='string'||!inlineImage.test(src))throw Error('Backup contains a nonlocal image reference.');
+    if(v.mask!=null&&(typeof v.mask!=='string'||!Object.hasOwn(assets,v.mask)||!Number.isFinite(v.feather)||v.feather<0||v.feather>5))throw Error('Invalid mask in backup.');
+    for(const key of (v.mask?[v.asset,v.mask]:[v.asset]))if(!prepared.has(key)){
+      const src=assets[key];if(typeof src!=='string'||!inlineImage.test(src))throw Error('Backup contains a nonlocal image reference.');
       const blob=await (await fetch(src)).blob();if(blob.size>30*1024*1024)throw Error('Backup image is too large.');
-      prepared.set(v.asset,{key:id(),blob,im:await decode(blob)});
+      prepared.set(key,{key:id(),blob,im:await decode(blob)});
     }
     const {name,x,y,scale,angle,opacity,flip,flipY,hidden,locked}=v;
-    clean.layers.push({id:id(),asset:prepared.get(v.asset).key,name:name.slice(0,160),x,y,scale,angle,opacity,flip,flipY,hidden:!!hidden,locked:!!locked});
+    clean.layers.push({id:id(),asset:prepared.get(v.asset).key,name:name.slice(0,160),...(v.mask?{mask:prepared.get(v.mask).key,feather:v.feather}:{}),x,y,scale,angle,opacity,flip,flipY,hidden:!!hidden,locked:!!locked});
   }
   await persist();
   for(const {key,blob,im} of prepared.values()){bitmaps.set(key,im);assetCache.set(key,blob);}
@@ -170,6 +175,25 @@ sync();
 try{const active=await get('projects','active');if(active){const p=await get('projects',active);if(p)await openProject(p);}await library();ready=true;}
 catch(e){status('Local storage could not be opened. Try a regular browser window.');}
 if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});
+function makeMaskBitmap(l){
+ if(!l.mask)return;
+ const key=l.asset+':'+l.mask+':'+l.feather;if(renderMasks.has(key))return;
+ const im=bitmaps.get(l.asset),mask=bitmaps.get(l.mask),cv=document.createElement('canvas');
+ cv.width=im.width;cv.height=im.height;
+ const x=cv.getContext('2d'),q=im.width/mask.width;
+ if(l.feather>0&&'filter'in x)x.filter='blur('+l.feather*q+'px)';
+ x.drawImage(mask,0,0,cv.width,cv.height);if('filter'in x)x.filter='none';
+ x.globalCompositeOperation='source-in';x.drawImage(im,0,0);
+ renderMasks.set(key,cv);
+}
+$('cutout').onclick=()=>{const l=layer();if(!l||l.locked||busy)return;
+ cutLayer(bitmaps.get(l.asset),bitmaps.get(l.mask),async(blob,feather)=>{
+  const key=id(),im=await decode(blob);
+  await put('assets',key,blob);assetCache.set(key,blob);bitmaps.set(key,im);
+  checkpoint();l.mask=key;l.feather=feather;makeMaskBitmap(l);changed();await persist();status('Cutout applied. Original kept.');
+ });
+};
+$('clearMask').onclick=()=>mutate(l=>{delete l.mask;delete l.feather;});
 const vaultId=new URL(location.href).searchParams.get('vault');
 if(vaultId)await run(async()=>{
   if(scene.layers.length>=50)throw Error('This project already has 50 layers.');
