@@ -1,4 +1,5 @@
 import {put,get,all,id,storage} from './store.js';
+import {kinds,valid as validShape,size as shapeSize,paintShape} from './shapes.js';
 import {cutLayer} from './cutout.js';
 const $=s=>document.getElementById(s), c=$('stage'), ctx=c.getContext('2d');
 const blank=()=>({id:id(),name:'Untitled composition',width:1200,height:900,layers:[]});
@@ -18,9 +19,10 @@ function draw(){
   ctx.clearRect(0,0,c.width,c.height);
   for(const l of scene.layers){
     const im=bitmaps.get(l.asset);
-    if(l.hidden||!im)continue;
+    if(l.hidden||(!im&&!l.shape))continue;
     ctx.save();ctx.translate(l.x*c.width,l.y*c.height);ctx.rotate(l.angle*Math.PI/180);
     ctx.scale(l.scale*l.flip,l.scale*l.flipY);ctx.globalAlpha=l.opacity;
+    if(l.shape){paintShape(ctx,l.shape);ctx.restore();continue;}
     const image=l.mask?renderMasks.get(l.asset+':'+l.mask+':'+l.feather)||im:im;
     ctx.drawImage(image,-im.width/2,-im.height/2);ctx.restore();
   }
@@ -34,6 +36,8 @@ function sync(){
   $('hide').textContent=l?.hidden?'Show':'Hide';$('lock').textContent=l?.locked?'Unlock':'Lock';
   for(const k of changeIds)$(k).disabled=!l||(l.locked&&!['lock','hide'].includes(k));
   for(const k of settings)if(l)$(k).value=l[k]*factors[k];
+  $('cutout').disabled||=!!l?.shape;
+  syncShape(l);
   $('clearMask').disabled=!l?.mask||l.locked;
   const buttons=[...scene.layers].reverse().map(x=>{
     const b=document.createElement('button');b.textContent=x.name+(x.hidden?' · hidden':'')+(x.locked?' · locked':'');
@@ -60,7 +64,7 @@ async function decode(blob){
   finally{URL.revokeObjectURL(u);}
 }
 async function openProject(record){
-  for(const asset of new Set(record.layers.flatMap(l=>l.mask?[l.asset,l.mask]:[l.asset])))if(!bitmaps.has(asset)){
+  for(const asset of new Set(record.layers.filter(l=>!l.shape).flatMap(l=>l.mask?[l.asset,l.mask]:[l.asset])))if(!bitmaps.has(asset)){
     const blob=await get('assets',asset);if(!blob)throw Error('A saved image is missing.');
     bitmaps.set(asset,await decode(blob));assetCache.set(asset,blob);
   }
@@ -78,7 +82,7 @@ async function run(job){
   if(busy||!ready)return;
   busy=true;try{await job();}catch(e){status(e.message||'Could not complete this action.');}finally{busy=false;}
 }
-const fit=l=>{const im=bitmaps.get(l.asset);l.scale=Math.min(scene.width/im.width,scene.height/im.height);l.x=l.y=.5;};
+const fit=l=>{const [w,h]=l.shape?shapeSize(l.shape):[bitmaps.get(l.asset).width,bitmaps.get(l.asset).height];l.scale=Math.min(20,scene.width/w,scene.height/h);l.x=l.y=.5;};
 function makeLayer(asset,name){const l={id:id(),asset,name,x:.5,y:.5,scale:1,angle:0,opacity:1,flip:1,flipY:1,hidden:false,locked:false};fit(l);if(scene.layers.length)l.scale*=.62;return l;}
 $('images').onchange=e=>{const files=[...e.target.files];e.target.value='';run(async()=>{
   if(!files.length)return;
@@ -137,7 +141,7 @@ $('export').onclick=()=>{draw();c.toBlob(b=>{if(b)download(b,'composition.png');
 const dataURL=b=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=no;r.readAsDataURL(b);});
 $('backup').onclick=()=>run(async()=>{
   const snapshot=clone(scene), assets={};
-  for(const key of new Set(snapshot.layers.flatMap(x=>x.mask?[x.asset,x.mask]:[x.asset])))assets[key]=await dataURL(assetCache.get(key));
+  for(const key of new Set(snapshot.layers.filter(x=>!x.shape).flatMap(x=>x.mask?[x.asset,x.mask]:[x.asset])))assets[key]=await dataURL(assetCache.get(key));
   download(new Blob([JSON.stringify({format:'icp-project',version:1,scene:snapshot,assets})],{type:'application/json'}),'composition-backup.json');status('Project backup exported.');
 });
 const inlineImage=/^data:image\/[a-z0-9.+-]+;base64,/i;
@@ -153,9 +157,15 @@ async function restoreImport(file){
     ![record.width,record.height].every(x=>Number.isInteger(x)&&x>=1&&x<=6000)||record.width*record.height>28e6)throw Error('Invalid canvas or layer count.');
   const prepared=new Map(), clean={...blank(),name:record.name.slice(0,100),width:record.width,height:record.height};
   for(const v of record.layers){
-    if(!v||typeof v.name!=='string'||typeof v.asset!=='string'||!Object.hasOwn(assets,v.asset)||
+    if(!v||typeof v.name!=='string'||(v.shape?!validShape(v.shape):typeof v.asset!=='string'||!Object.hasOwn(assets,v.asset))||
       ![v.x,v.y,v.scale,v.angle,v.opacity].every(Number.isFinite)||v.scale<=0||v.scale>20||v.opacity<0||v.opacity>1||
       Math.abs(v.x)>1000||Math.abs(v.y)>1000||![1,-1].includes(v.flip)||![1,-1].includes(v.flipY))throw Error('Invalid layer in backup.');
+    if(v.shape){
+      const {name,x,y,scale,angle,opacity,flip,flipY,hidden,locked}=v;
+      const {kind,fill,color,end,stroke,line,direction,border}=v.shape;
+      clean.layers.push({id:id(),name:name.slice(0,160),x,y,scale,angle,opacity,flip,flipY,hidden:!!hidden,locked:!!locked,shape:{kind,fill,color,end,stroke,line,direction,border}});
+      continue;
+    }
     if(v.mask!=null&&(typeof v.mask!=='string'||!Object.hasOwn(assets,v.mask)||!Number.isFinite(v.feather)||v.feather<0||v.feather>5))throw Error('Invalid mask in backup.');
     for(const key of (v.mask?[v.asset,v.mask]:[v.asset]))if(!prepared.has(key)){
       const src=assets[key];if(typeof src!=='string'||!inlineImage.test(src))throw Error('Backup contains a nonlocal image reference.');
@@ -171,6 +181,41 @@ async function restoreImport(file){
   await openProject(clean);await persist();await library();status('Backup restored as a separate project.');
 }
 $('restore').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)run(()=>restoreImport(f));};
+const shapeFields={shapeFill:'fill',shapeColor:'color',shapeEnd:'end',shapeStroke:'stroke',shapeWidth:'line',shapeDirection:'direction',shapeBorder:'border'};
+function syncShape(l){
+  const s=l?.shape;$('shapeStyle').hidden=!s;if(!s)return;
+  for(const [key,field] of Object.entries(shapeFields)){
+    const e=$(key);e.disabled=l.locked;
+    if(e.type==='checkbox')e.checked=s[field];else if(e.value!==String(s[field]))e.value=s[field];
+  }
+  $('shapeFillOptions').hidden=s.fill==='outline';$('shapeGradientOptions').hidden=s.fill!=='gradient';
+  $('shapeBorderOption').hidden=s.fill==='outline';$('shapeStrokeOptions').hidden=s.fill!=='outline'&&!s.border;
+}
+for(const [kind,name] of Object.entries(kinds))$('shapeKind').add(new Option(name,kind));
+$('addShape').onclick=()=>{
+  if(!ready||busy)return;
+  if(scene.layers.length>=50)return status('This project can hold up to 50 layers.');
+  const kind=$('shapeKind').value;
+  checkpoint();
+  const l={id:id(),name:kinds[kind],x:.5,y:.5,angle:0,opacity:1,flip:1,flipY:1,hidden:false,locked:false,
+    shape:{kind,fill:'solid',color:'#f3c269',end:'#e65979',stroke:'#ffffff',border:false,line:6,direction:0}};
+  const [w,h]=shapeSize(l.shape);l.scale=Math.min(scene.width*.36/w,scene.height*.36/h);
+  scene.layers.push(l);selected=l.id;changed();status(l.name+' added. Edit its style under Layers.');
+};
+const styleEdits=new Map();
+for(const [key,field] of Object.entries(shapeFields)){
+ const e=$(key);
+ function style(){
+  const l=layer();if(!l?.shape||l.locked||busy)return;
+  const val=e.type==='checkbox'?e.checked:e.type==='range'?Number(e.value):e.value;
+  if(val===l.shape[field])return;
+  if(styleEdits.get(key)!==l.id){checkpoint();styleEdits.set(key,l.id);}
+  l.shape={...l.shape,[field]:val};changed();
+ }
+ e.addEventListener('input',style);
+ e.addEventListener('change',()=>{style();styleEdits.delete(key);});
+ e.addEventListener('blur',()=>styleEdits.delete(key));
+}
 sync();
 try{const active=await get('projects','active');if(active){const p=await get('projects',active);if(p)await openProject(p);}await library();ready=true;}
 catch(e){status('Local storage could not be opened. Try a regular browser window.');}

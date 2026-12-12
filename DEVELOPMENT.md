@@ -20,3 +20,5 @@ Run `CHROMIUM=/path/to/chromium python tests/cutout_smoke.py` under the same ser
 3. Vault search/tags, thumbnails, licensed image packs and rights metadata.
 4. Photo workshop, tools/illustration studios, timeline and formats.
 5. Real-device testing on iPhone/iPad, memory and share tests, and release verification. Portable backup currently uses JSON, not ZIP.
+
+Editable shape layers: 12 shapes, solid/outline/gradient styles, independently chosen colors, outline width and gradient direction. Shapes share layer transforms and persist without image assets.
