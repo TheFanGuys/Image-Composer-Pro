@@ -49,7 +49,7 @@
 .animScreen{position:relative}.animScreen video.animDecoder{position:absolute;inset:0;width:100%;height:100%;opacity:.01;object-fit:contain}.animateDialog [data-k="importStatus"]:empty{display:none}
 /* Filmstrip: source frames remain proportional to the duration kept. */
 .filmShell{position:relative;min-width:0;isolation:isolate;border:1px solid #423650;border-radius:10px;background:#110e17;overflow:hidden}
-.filmViewport{overflow-x:auto;overflow-y:hidden;touch-action:pan-x;overscroll-behavior-inline:contain;scrollbar-width:thin;scrollbar-color:#655274 #110e17;cursor:grab;user-select:none;min-width:0}
+.filmViewport{overflow-x:auto;overflow-y:hidden;touch-action:pan-y;overscroll-behavior-inline:contain;scrollbar-width:thin;scrollbar-color:#655274 #110e17;cursor:grab;user-select:none;min-width:0}
 .filmViewport:active{cursor:grabbing}
 .filmSpace{position:relative;min-height:94px}
 .filmRail{position:relative;left:50cqw}

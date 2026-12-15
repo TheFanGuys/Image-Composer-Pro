@@ -1,5 +1,5 @@
 const UI=`
-<header class="animHead"><div><small>COMPOSER PRO / MOTION · TIMELINE 5</small><h2 id="animTitle">Animate</h2></div><button data-k="close" aria-label="Close Animate">Done</button></header>
+<header class="animHead"><div><small>COMPOSER PRO / MOTION · TIMELINE 6</small><h2 id="animTitle">Animate</h2></div><button data-k="close" aria-label="Close Animate">Done</button></header>
 <div class="animContent">
 <figure class="animPreview"><div class="animScreen"><canvas aria-label="Animation preview"></canvas></div>
 <div class="animToolbar"><button type="button" data-k="play">Play</button><input data-k="scrub" type="range" min="0" max="3" value="0" step=".01" aria-label="Preview position"><output class="animStamp" data-k="stamp"></output></div></figure>
@@ -214,7 +214,7 @@ export function createAnimate({getScene,render,download,title,addText,openSticke
     el('filmSpace').style.width=(d*scale+viewport.clientWidth)+'px';
     el('filmRail').style.width=(d*scale)+'px';
     const ruler=el('filmRuler');ruler.replaceChildren();
-    const step=[.25,.5,1,2,5,10].find(x=>x*scale>=46)||10;
+    const step=[.05,.1,.25,.5,1,2,5,10].find(x=>x*scale>=46)||10;
     for(let x=0;x<=d+.001;x+=step){
       const tick=document.createElement('span');tick.style.left=x*scale+'px';tick.textContent=x<60?Number(x.toFixed(2))+'s':clockText(x);ruler.append(tick);
     }
@@ -241,13 +241,65 @@ export function createAnimate({getScene,render,download,title,addText,openSticke
       track.append(b);
     }
     if(focused)track.children[state.selected]?.focus({preventScroll:true});
-    el('hint').textContent='Swipe to scrub. Tap a clip to select it, then split or delete.';
+    el('hint').textContent='Swipe to scrub · Pinch to zoom · Tap a clip to select';
     makeThumbs();
   }
-  let gestureMoved=false;
+  let gestureMoved=false,touchStart=null,pinch=null,pinchFrame=0,pinchNext=1;
+  function positionFilm(x){
+    viewport.scrollLeft=x;pushedScroll=viewport.scrollLeft;
+  }
+  function paintPinch(){
+    pinchFrame=0;if(!pinch)return;
+    filmZoom=pinchNext;const scale=filmScale();
+    el('filmSpace').style.width=(seconds()*scale+viewport.clientWidth)+'px';
+    el('filmRail').style.width=(seconds()*scale)+'px';
+    el('filmRuler').style.visibility='hidden';
+    [...el('track').children].forEach((b,i)=>b.style.width=(length(state.segments[i])*scale)+'px');
+    positionFilm(pinch.at*scale);cutActions();
+  }
+  const distance=(a,b)=>Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);
+  viewport.addEventListener('touchstart',ev=>{
+    if(job||!state?.video)return;
+    stop();
+    if(ev.touches.length===2&&!pinch){
+      gestureMoved=true;touchStart=null;
+      if(ev.cancelable)ev.preventDefault();
+      clearTimeout(seekTimer);
+      pinch={base:filmZoom,at:timeFor(t),span:Math.max(12,distance(...ev.touches))};pinchNext=filmZoom;
+    }else if(ev.touches.length===1&&!pinch){
+      const f=ev.touches[0];touchStart={x:f.clientX,y:f.clientY,scroll:viewport.scrollLeft,axis:''};
+    }
+  },{passive:false});
+  viewport.addEventListener('touchmove',ev=>{
+    if(job)return;
+    if(pinch){
+      if(ev.cancelable)ev.preventDefault();
+      if(ev.touches.length===2){
+        pinchNext=clamp(pinch.base*distance(...ev.touches)/pinch.span,.5,4);
+        if(!pinchFrame)pinchFrame=requestAnimationFrame(paintPinch);
+      }
+      return;
+    }
+    if(!touchStart||ev.touches.length!==1)return;
+    const f=ev.touches[0],dx=f.clientX-touchStart.x,dy=f.clientY-touchStart.y;
+    if(!touchStart.axis&&Math.max(Math.abs(dx),Math.abs(dy))>5)touchStart.axis=Math.abs(dx)>Math.abs(dy)?'x':'y';
+    if(touchStart.axis!=='x')return;
+    if(ev.cancelable)ev.preventDefault();
+    gestureMoved=true;viewport.scrollLeft=touchStart.scroll-dx;
+  },{passive:false});
+  function endTouch(ev){
+    if(pinch&&(ev.touches.length<2||ev.type==='touchcancel')){
+      if(pinchFrame){cancelAnimationFrame(pinchFrame);paintPinch();}
+      t=pinch.at;pinch=null;touchStart=null;
+      el('filmRuler').style.visibility='';
+      refresh();positionFilm(t*filmScale());scrub();
+    }
+    if(!ev.touches.length||ev.type==='touchcancel')touchStart=null;
+  }
+  viewport.addEventListener('touchend',endTouch);viewport.addEventListener('touchcancel',endTouch);
   viewport.addEventListener('pointerdown',ev=>{
     if(job)return;
-    gestureMoved=false;stop();
+    if(!pinch)gestureMoved=false;stop();
     if(ev.pointerType==='mouse'&&ev.button===0){filmDrag={id:ev.pointerId,start:ev.clientX,scroll:viewport.scrollLeft};}
   });
   viewport.addEventListener('pointermove',ev=>{
@@ -260,7 +312,7 @@ export function createAnimate({getScene,render,download,title,addText,openSticke
   for(const name of ['pointerup','pointercancel','lostpointercapture','pointerleave'])
     viewport.addEventListener(name,()=>{filmDrag=null;});
   viewport.addEventListener('scroll',()=>{
-    if(!state?.video||job||el('timeline').hidden)return;
+    if(!state?.video||job||pinch||el('timeline').hidden)return;
     if(pushedScroll!==null&&Math.abs(viewport.scrollLeft-pushedScroll)<1.1){pushedScroll=null;return;}
     pushedScroll=null;gestureMoved=true;
     if(playing)stop();
@@ -277,7 +329,7 @@ export function createAnimate({getScene,render,download,title,addText,openSticke
   function zoom(delta){if(!state.video||job)return;stop();filmZoom=clamp(filmZoom*delta,.5,4);refresh();scrub();}
   el('zoomOut').onclick=()=>zoom(1/2);el('zoomIn').onclick=()=>zoom(2);
   if(typeof ResizeObserver==='function')new ResizeObserver(()=>{
-    if(dialog.open&&state?.video&&!job&&viewport.clientWidth){timeline();stamp();cutActions();}
+    if(dialog.open&&state?.video&&!job&&!pinch&&viewport.clientWidth){timeline();stamp();cutActions();}
   }).observe(viewport);
   function checkpointCut(){
     if(state.undo.length>=40)state.undo.shift();
