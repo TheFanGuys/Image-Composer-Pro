@@ -47,3 +47,25 @@
 .animDecoder{position:fixed;inset:auto auto 0 0;width:1px;height:1px;opacity:.01;pointer-events:none}
 
 .animScreen{position:relative}.animScreen video.animDecoder{position:absolute;inset:0;width:100%;height:100%;opacity:.01;object-fit:contain}.animateDialog [data-k="importStatus"]:empty{display:none}
+/* Filmstrip: source frames remain proportional to the duration kept. */
+.filmShell{position:relative;min-width:0;isolation:isolate;border:1px solid #423650;border-radius:10px;background:#110e17;overflow:hidden}
+.filmViewport{overflow-x:auto;overflow-y:hidden;touch-action:pan-x;overscroll-behavior-inline:contain;scrollbar-width:thin;scrollbar-color:#655274 #110e17;cursor:grab;user-select:none;min-width:0}
+.filmViewport:active{cursor:grabbing}
+.filmSpace{position:relative;min-height:94px}
+.filmRail{position:relative;left:50cqw}
+.filmViewport{container-type:inline-size}
+.filmRuler{height:26px;position:relative;background-image:linear-gradient(90deg,#31283a 1px,transparent 1px);background-size:16px 6px;background-position:0 bottom;background-repeat:repeat-x}
+.filmRuler span{position:absolute;bottom:6px;white-space:nowrap;color:#b5a7c4;font-size:10px;font-variant-numeric:tabular-nums;padding-left:3px;border-left:1px solid #796588}
+.filmRail .animCutTrack{display:flex;gap:0;overflow:visible;padding:0;margin:0;height:60px}
+.filmRail .animCutTrack button{box-sizing:border-box;position:relative;flex:none;display:block;min-width:0;height:60px;padding:0;isolation:isolate;overflow:hidden;border:1px solid #50415f;border-radius:4px;background:linear-gradient(160deg,#342740,#292131)}
+.filmRail .animCutTrack button[aria-pressed=true]{border:2px solid #cda8ff;z-index:1}
+.filmThumbs{display:flex;position:absolute;inset:3px 0 3px;pointer-events:none}
+.filmThumbs img{display:block;min-width:0;flex:1 1 0;width:0;height:100%;object-fit:cover}
+.filmThumbs img:not([src]){visibility:hidden}
+.filmClipTime{position:absolute;left:3px;bottom:3px;padding:1px 3px;border-radius:3px;background:#14101bdf;color:#fff!important;white-space:nowrap;font-variant-numeric:tabular-nums}
+.filmHead{position:absolute;z-index:3;pointer-events:none;height:88px;left:50%;top:0;width:2px;background:#e8ccff;box-shadow:0 0 7px #b363fd}
+.filmHead::before{content:"";position:absolute;left:-4px;border:5px solid transparent;border-top-color:#e8ccff;top:0}
+.filmMeta{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:2px 0 6px}
+.filmMeta output{color:#e7d5fc;font-size:12px;font-variant-numeric:tabular-nums}
+.filmZoom{display:flex;gap:4px}.filmZoom button{min-width:44px;padding-inline:0}
+.animateDialog [data-k=hint]{line-height:1.3}

@@ -1,14 +1,19 @@
 const UI=`
-<header class="animHead"><div><small>COMPOSER PRO / MOTION · IMPORT 4</small><h2 id="animTitle">Animate</h2></div><button data-k="close" aria-label="Close Animate">Done</button></header>
+<header class="animHead"><div><small>COMPOSER PRO / MOTION · TIMELINE 5</small><h2 id="animTitle">Animate</h2></div><button data-k="close" aria-label="Close Animate">Done</button></header>
 <div class="animContent">
 <figure class="animPreview"><div class="animScreen"><canvas aria-label="Animation preview"></canvas></div>
 <div class="animToolbar"><button type="button" data-k="play">Play</button><input data-k="scrub" type="range" min="0" max="3" value="0" step=".01" aria-label="Preview position"><output class="animStamp" data-k="stamp"></output></div></figure>
 <div class="animTools">
 <section class="animGroup animTimeline" data-k="timeline" hidden>
 <div class="animTimeHead"><h3>Video timeline</h3><span data-k="cutLength"></span></div>
+<div class="filmShell" data-k="filmShell"><div class="filmViewport" data-k="filmViewport" tabindex="0" aria-label="Video timeline. Swipe or use arrow keys to scrub.">
+<div class="filmSpace" data-k="filmSpace"><div class="filmRail" data-k="filmRail">
+<div class="filmRuler" data-k="filmRuler" aria-hidden="true"></div>
 <div class="animCutTrack" data-k="track" role="group" aria-label="Kept video segments"></div>
+</div></div></div><div class="filmHead" aria-hidden="true"></div></div>
+<div class="filmMeta"><output data-k="filmTime">00:00.00</output><div class="filmZoom" role="group" aria-label="Timeline zoom"><button data-k="zoomOut" aria-label="Zoom out">−</button><button data-k="zoomIn" aria-label="Zoom in">+</button></div></div>
 <div class="animActions"><button data-k="split" data-primary>Split at playhead</button><button data-k="delete">Delete segment</button><button data-k="undo">Undo cut</button></div>
-<p class="animSub" data-k="hint">Drag the preview slider to where you want to cut.</p>
+<p class="animSub" data-k="hint">Swipe the filmstrip under the playhead to find your cut.</p>
 </section>
 <section class="animGroup"><h3>Source</h3><div class="animToolbar"><button data-k="video">Add video</button><button data-k="demo">Try sample video</button><button data-k="remove" hidden>Remove video</button><input data-k="file" type="file" accept="video/*,.mp4,.mov,.m4v,.webm" hidden></div><label class="animOverlay" data-k="overlayLabel" hidden><input type="checkbox" data-k="overlay"> Show canvas layers over video</label><button type="button" data-k="unlock" hidden>Tap to open video</button><p class="animSub" data-k="importStatus" role="status"></p><p class="animSub" data-k="source">Using the layers on your canvas.</p></section>
 <section class="animGroup"><h3 data-k="lengthTitle">Timing</h3><div class="animFields">
@@ -91,7 +96,10 @@ export function createAnimate({getScene,render,download,title,addText,openSticke
   const dialog=document.createElement('dialog');dialog.className='animateDialog';dialog.setAttribute('aria-labelledby','animTitle');dialog.innerHTML=UI;document.body.append(dialog);
   const el=k=>dialog.querySelector('[data-k="'+k+'"]'), view=dialog.querySelector('canvas'), ctx=view.getContext('2d');
   const states=new Map();
-  let pendingVideo=null;
+  let pendingVideo=null, filmZoom=1, thumbJob=null, thumbURL='', thumbCache=new Map(), filmDrag=null, pushedScroll=null, seekTimer;
+  const viewport=el('filmViewport');
+  const thumbCanvas=document.createElement('canvas');thumbCanvas.width=112;thumbCanvas.height=64;
+  const thumbCtx=thumbCanvas.getContext('2d',{alpha:false});
   let key,state,raf=0,playing=false,clock=0,t=0,job=null,output=null,loading=null,previousFocus=null;
   function note(msg='',err=false){el('status').textContent=msg;el('status').dataset.error=err;}
   function box(){const doc=getScene(),v=state.video;return v&&(!state.overlay||!doc.layers.length)?{...doc,width:v.videoWidth,height:v.videoHeight,layers:[],frame:null}:doc;}
@@ -129,7 +137,15 @@ export function createAnimate({getScene,render,download,title,addText,openSticke
       }
     });
   }
-  function stamp(){el('scrub').value=t;el('stamp').value=t.toFixed(1)+' / '+duration().toFixed(1)+'s';}
+  function clockText(t){return String(Math.floor(t/60)).padStart(2,'0')+':'+(t%60).toFixed(2).padStart(5,'0');}
+  function stamp(){
+    el('scrub').value=t;el('stamp').value=t.toFixed(1)+' / '+duration().toFixed(1)+'s';
+    if(!state.video)return;
+    const at=timeFor(t);el('filmTime').value=clockText(at)+' / '+clockText(seconds());
+    if(filmDrag)return;
+    const x=at*filmScale();
+    if(Math.abs(x-viewport.scrollLeft)>1){viewport.scrollLeft=x;pushedScroll=viewport.scrollLeft;}
+  }
   function frame(){if(!dialog.open||!state)return;paint(view,ctx,t);stamp();}
   function refresh(){
     const has=!!state.video, d=duration();let [w,h]=dimensions(640);
@@ -138,7 +154,7 @@ export function createAnimate({getScene,render,download,title,addText,openSticke
     el('overlayLabel').hidden=!has||!getScene().layers.length;el('overlay').checked=!!state.overlay;
     el('source').textContent=has?state.name+' · Your original video is unchanged.':'Using the layers on your canvas.';
     el('lengthTitle').textContent=has?'Trim selected segment':'Timing';el('duration').value=state.seconds;el('loop').value=state.loop;
-    el('timeline').hidden=!has;
+    el('timeline').hidden=!has;el('scrub').hidden=has;el('stamp').hidden=has;
     if(has){
       const seg=state.segments[state.selected];
       el('start').max=state.video.duration;el('end').max=state.video.duration;
@@ -160,22 +176,109 @@ export function createAnimate({getScene,render,download,title,addText,openSticke
     if(!state?.video)return;
     el('split').disabled=!!job||!canSplit();el('delete').disabled=!!job||state.segments.length<2;el('undo').disabled=!!job||!state.undo.length;
     for(const b of el('track').querySelectorAll('button'))b.disabled=!!job;
+    el('zoomOut').disabled=!!job||filmZoom<=.5;el('zoomIn').disabled=!!job||filmZoom>=4;
+    viewport.tabIndex=job?-1:0;
+    el('filmShell').inert=!!job;
+  }
+  function filmScale(){return Math.max(25,(viewport.clientWidth||320)/Math.min(seconds(),8))*filmZoom;}
+  function stopThumbs(){if(thumbJob){thumbJob.abort();thumbJob=null;}}
+  function makeThumbs(){
+    stopThumbs();if(!state.video||job||!dialog.open)return;
+    if(thumbURL!==state.url){thumbURL=state.url;thumbCache=new Map();}
+    const tiles=[...el('track').querySelectorAll('[data-thumb]')];
+    for(const tile of tiles){const src=thumbCache.get(tile.dataset.thumb);if(src)tile.src=src;}
+    const unseen=tiles.filter(x=>!x.getAttribute('src'));
+    if(!unseen.length)return;
+    const ctl=new AbortController(),url=state.url;thumbJob=ctl;
+    void (async()=>{
+      const v=attachVideo(dialog.querySelector('.animScreen'));v.muted=true;v.defaultMuted=true;
+      try{
+        await loadVideo(v,url,ctl.signal);
+        for(const tile of unseen){
+          if(ctl.signal.aborted)break;
+          // Let Safari decode on demand without disturbing the main preview.
+          await seek(v,Number(tile.dataset.thumb),ctl.signal);
+          const f=Math.max(112/v.videoWidth,64/v.videoHeight),w=v.videoWidth*f,h=v.videoHeight*f;
+          thumbCtx.drawImage(v,(112-w)/2,(64-h)/2,w,h);
+          const png=thumbCanvas.toDataURL('image/jpeg',.72);
+          if(thumbCache.size>=160)thumbCache.delete(thumbCache.keys().next().value);
+          thumbCache.set(tile.dataset.thumb,png);if(tile.isConnected)tile.src=png;
+          await new Promise(r=>setTimeout(r,18));
+        }
+      }catch{}finally{releaseVideo(v);if(thumbJob===ctl)thumbJob=null;}
+    })();
   }
   function timeline(){
-    const track=el('track'),focused=track.contains(document.activeElement);
+    const track=el('track'),focused=track.contains(document.activeElement),scale=filmScale(),d=seconds();
     track.replaceChildren();
-    el('cutLength').textContent=stampTime(seconds())+' kept';
+    el('filmSpace').style.width=(d*scale+viewport.clientWidth)+'px';
+    el('filmRail').style.width=(d*scale)+'px';
+    const ruler=el('filmRuler');ruler.replaceChildren();
+    const step=[.25,.5,1,2,5,10].find(x=>x*scale>=46)||10;
+    for(let x=0;x<=d+.001;x+=step){
+      const tick=document.createElement('span');tick.style.left=x*scale+'px';tick.textContent=x<60?Number(x.toFixed(2))+'s':clockText(x);ruler.append(tick);
+    }
+    el('cutLength').textContent=stampTime(d)+' kept';
     const label=(seg,i)=>'Segment '+(i+1)+', source '+stampTime(seg.inAt)+' to '+stampTime(seg.outAt);
     for(const [i,seg] of state.segments.entries()){
-      const b=document.createElement('button');b.type='button';b.dataset.segment=i;b.setAttribute('aria-label',label(seg,i));b.setAttribute('aria-pressed',i===state.selected);
-      const title=document.createElement('strong'),sub=document.createElement('span');
-      title.textContent=String(i+1).padStart(2,'0');sub.textContent=stampTime(length(seg));b.append(title,sub);
-      b.onclick=()=>{stop();state.selected=i;t=offset(i);refresh();scrub();};
+      const b=document.createElement('button');b.type='button';b.dataset.segment=i;b.style.width=length(seg)*scale+'px';
+      b.setAttribute('aria-label',label(seg,i));b.setAttribute('aria-pressed',i===state.selected);
+      const thumbs=document.createElement('span');thumbs.className='filmThumbs';thumbs.setAttribute('aria-hidden','true');
+      const count=Math.max(1,Math.min(Math.ceil(length(seg)*scale/64),Math.ceil(30*length(seg)/d)));
+      for(let n=0;n<count;n++){
+        const im=document.createElement('img');im.alt='';im.draggable=false;
+        im.dataset.thumb=(seg.inAt+(n+.5)*length(seg)/count).toFixed(3);thumbs.append(im);
+      }
+      const sub=document.createElement('span');sub.className='filmClipTime';sub.textContent=stampTime(length(seg));
+      b.append(thumbs,sub);
+      b.onclick=(ev)=>{
+        if(gestureMoved){gestureMoved=false;return;}
+        stop();state.selected=i;
+        const rect=b.getBoundingClientRect();
+        t=offset(i)+(ev.detail?clamp((ev.clientX-rect.left)/scale,0,Math.max(0,length(seg)-.006)):0);
+        refresh();scrub();
+      };
       track.append(b);
     }
     if(focused)track.children[state.selected]?.focus({preventScroll:true});
-    el('hint').textContent='Selected '+label(state.segments[state.selected],state.selected).toLowerCase()+'. Move the playhead to split.';
+    el('hint').textContent='Swipe to scrub. Tap a clip to select it, then split or delete.';
+    makeThumbs();
   }
+  let gestureMoved=false;
+  viewport.addEventListener('pointerdown',ev=>{
+    if(job)return;
+    gestureMoved=false;stop();
+    if(ev.pointerType==='mouse'&&ev.button===0){filmDrag={id:ev.pointerId,start:ev.clientX,scroll:viewport.scrollLeft};}
+  });
+  viewport.addEventListener('pointermove',ev=>{
+    if(!filmDrag||filmDrag.id!==ev.pointerId)return;
+    if(Math.abs(ev.clientX-filmDrag.start)>4){
+      gestureMoved=true;try{viewport.setPointerCapture(ev.pointerId);}catch{}
+      viewport.scrollLeft=filmDrag.scroll+filmDrag.start-ev.clientX;
+    }
+  });
+  for(const name of ['pointerup','pointercancel','lostpointercapture','pointerleave'])
+    viewport.addEventListener(name,()=>{filmDrag=null;});
+  viewport.addEventListener('scroll',()=>{
+    if(!state?.video||job||el('timeline').hidden)return;
+    if(pushedScroll!==null&&Math.abs(viewport.scrollLeft-pushedScroll)<1.1){pushedScroll=null;return;}
+    pushedScroll=null;gestureMoved=true;
+    if(playing)stop();
+    t=clamp(viewport.scrollLeft/filmScale(),0,seconds());
+    cutActions();el('filmTime').value=clockText(t)+' / '+clockText(seconds());
+    clearTimeout(seekTimer);seekTimer=setTimeout(()=>{if(dialog.open&&!playing&&!job)scrub();},45);
+  },{passive:true});
+  viewport.addEventListener('keydown',ev=>{
+    if(job||!state?.video||!['ArrowLeft','ArrowRight','Home','End'].includes(ev.key))return;
+    ev.preventDefault();stop();
+    t=ev.key==='Home'?0:ev.key==='End'?seconds():clamp(timeFor(t)+(ev.key==='ArrowLeft'?-1:1)*(ev.shiftKey?1:.1),0,seconds());
+    scrub();
+  });
+  function zoom(delta){if(!state.video||job)return;stop();filmZoom=clamp(filmZoom*delta,.5,4);refresh();scrub();}
+  el('zoomOut').onclick=()=>zoom(1/2);el('zoomIn').onclick=()=>zoom(2);
+  if(typeof ResizeObserver==='function')new ResizeObserver(()=>{
+    if(dialog.open&&state?.video&&!job&&viewport.clientWidth){timeline();stamp();cutActions();}
+  }).observe(viewport);
   function checkpointCut(){
     if(state.undo.length>=40)state.undo.shift();
     state.undo.push({segments:state.segments.map(s=>({...s})),selected:state.selected,t:clamp(timeFor(t),0,seconds())});
@@ -246,7 +349,7 @@ export function createAnimate({getScene,render,download,title,addText,openSticke
   }
   function disposeVideo(s){
     if(!s?.video)return;
-    releaseVideo(s.video);URL.revokeObjectURL(s.url);s.video=null;s.url=null;
+    stopThumbs();releaseVideo(s.video);URL.revokeObjectURL(s.url);s.video=null;s.url=null;
   }
   function dropPending(){
     const p=pendingVideo;if(!p)return;
@@ -422,7 +525,7 @@ export function createAnimate({getScene,render,download,title,addText,openSticke
     if(format==='gif'&&duration()>maxGif+.001){
       note('The GIF would be '+stampTime(duration())+'. Trim it to 20 seconds or use MP4 for the longer cut.',true);return;
     }
-    stop();clearResult();const ctl=new AbortController();job=ctl;actions();el('progress').hidden=false;el('progress').value=0;note('Making '+format.toUpperCase()+'… Keep this screen open.');
+    stop();stopThumbs();clearResult();const ctl=new AbortController();job=ctl;actions();el('progress').hidden=false;el('progress').value=0;note('Making '+format.toUpperCase()+'… Keep this screen open.');
     const cv=document.createElement('canvas'),[w,h]=dimensions(Number(el('size').value)),fps=Number(el('fps').value);
     cv.width=w;cv.height=h;const g=cv.getContext('2d',{alpha:false,willReadFrequently:format==='gif'});
     try{
@@ -433,7 +536,7 @@ export function createAnimate({getScene,render,download,title,addText,openSticke
       try{el('share').hidden=!(navigator.share&&navigator.canShare?.({files:[output]}));}catch{el('share').hidden=true;}
       note(format.toUpperCase()+' ready · '+(blob.size/1048576).toFixed(2)+' MB');el('save').focus({preventScroll:true});
     }catch(e){note(e.name==='AbortError'?'Export canceled.':e.message,e.name!=='AbortError');}
-    finally{cv.width=cv.height=2;job=null;el('progress').hidden=true;actions();if(dialog.open)scrub();}
+    finally{cv.width=cv.height=2;job=null;el('progress').hidden=true;actions();if(dialog.open){scrub();makeThumbs();}}
   }
   el('play').onclick=play;el('scrub').oninput=()=>{stop();t=Number(el('scrub').value);scrub();};
   el('unlock').onclick=()=>{if(pendingVideo){pendingVideo.v.play()?.catch(()=>{el('importStatus').textContent='Playback was blocked. Try the sample, or select a locally saved copy from Files.';});}};
@@ -453,7 +556,7 @@ export function createAnimate({getScene,render,download,title,addText,openSticke
   el('gif').onclick=()=>produce('gif');el('mp4').onclick=()=>produce('mp4');el('cancel').onclick=()=>job?.abort();
   el('save').onclick=()=>{if(output)download(output,output.name);};
   el('share').onclick=async()=>{if(!output)return;try{await navigator.share({files:[output]});}catch(e){if(e.name!=='AbortError')note('Sharing failed. Use Save file instead.',true);}};
-  function close(restore=true){if(job){note('Cancel export before closing.',true);return false;}stop();loading?.abort();dropPending();dialog.close();if(restore)previousFocus?.focus();return true;}
+  function close(restore=true){if(job){note('Cancel export before closing.',true);return false;}stop();stopThumbs();loading?.abort();dropPending();dialog.close();if(restore)previousFocus?.focus();return true;}
   el('close').onclick=()=>close();el('addText').onclick=()=>{if(close(false)){if(state.video)state.overlay=true;addText();}};
   el('stickers').onclick=()=>{if(close(false)){if(state.video)state.overlay=true;openStickers();}};dialog.addEventListener('cancel',e=>{e.preventDefault();close();});
   return {open(){
