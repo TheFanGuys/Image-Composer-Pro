@@ -8,8 +8,8 @@ See [the development checkpoint](DEVELOPMENT.md) for verified behavior and remai
 
 ### Studio sticker library
 
-Open **Stickers → Meme library** to browse 1,005 sourced sticker-size images.
+Open **Stickers → Meme library** to browse 1,005 source-linked images. The index does not redistribute third-party assets.
 The original source for each entry is linked; review the source for license or reuse terms.
-Animated sources are represented by a still. The 42 original illustrations are under
+Animated sources are inserted as a still when direct loading is supported. The 42 original illustrations are under
 **Originals**. Caption text is an independent editable layer, not part of the art.
 Existing projects and the separate Meme Vault keep their original local storage.

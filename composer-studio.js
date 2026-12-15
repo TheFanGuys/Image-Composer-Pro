@@ -753,22 +753,15 @@ $('shareImage').onclick=async()=>{
 const stickerAssets=new Map();
 let activeStickerShelf='original', stickerLimit=32, memePromise=null, stickerPass=0;
 const stickerBase=(name,x,y)=>({id:id(),name,x,y,scale:1,angle:0,opacity:1,flip:1,flipY:1,hidden:false,locked:false});
-const atlasImages=new Map();
-const atlasUrl=i=>'./meme-atlas/'+String(i).padStart(2,'0')+'.webp';
-async function getAtlas(i){
- if(!atlasImages.has(i)){
-  const promise=fetch(atlasUrl(i)).then(r=>{if(!r.ok)throw Error('Could not load sticker sheet');return r.blob();}).then(decode);
-  if(atlasImages.size>=6)atlasImages.delete(atlasImages.keys().next().value);
-  atlasImages.set(i,promise);promise.catch(()=>{if(atlasImages.get(i)===promise)atlasImages.delete(i);});
- }
- return atlasImages.get(i);
-}
 async function stickerBlob(sticker){
- if(!sticker.source){const r=await fetch(sticker.url);if(!r.ok)throw Error('Could not load sticker');return r.blob();}
- const atlas=await getAtlas(sticker.atlas), temp=document.createElement('canvas');
- temp.width=sticker.w;temp.height=sticker.h;
- temp.getContext('2d').drawImage(atlas,sticker.ax,sticker.ay,sticker.w,sticker.h,0,0,sticker.w,sticker.h);
- return imageBlob(temp,'image/png');
+ const r=await fetch(sticker.url,{signal:AbortSignal.timeout(15000)});
+ if(!r.ok)throw Error('Could not load sticker');
+ const blob=await r.blob();
+ if(!blob.type.startsWith('image/')||blob.size>10e6)throw Error('Unsupported source image');
+ if(!sticker.source)return blob;
+ const im=await decode(blob), cv=document.createElement('canvas'), scale=Math.min(1,1600/Math.max(im.width,im.height));
+ cv.width=Math.max(1,Math.round(im.width*scale));cv.height=Math.max(1,Math.round(im.height*scale));
+ cv.getContext('2d').drawImage(im,0,0,cv.width,cv.height);return imageBlob(cv,'image/png');
 }
 async function addSticker(sticker){
  const caption=$('withStickerCaption').checked&&(sticker.caption|| (sticker.source?'Your caption':''));
@@ -779,7 +772,7 @@ async function addSticker(sticker){
   try{
    const blob=await stickerBlob(sticker), image=await decode(blob);
    key=id();await put('assets',key,blob);assetCache.set(key,blob);bitmaps.set(key,image);stickerAssets.set(sticker.key,key);
-  }catch(e){$('stickerNote').textContent='Could not load this image. Reload Composer or open its Source link.';throw e;}
+  }catch(e){$('stickerNote').textContent='This source blocked direct import. Open Source, save the image, then use Photo → Add photo.';throw e;}
  }
  checkpoint();
  const l=makeLayer(key,sticker.name),[w,h]=layerSize(l);
@@ -803,7 +796,7 @@ async function showStickers(filter=activeStickerShelf,reset=false){
  if(filter!==activeStickerShelf){activeStickerShelf=filter;$('stickerCategory').value='';reset=true;}
  if(reset)stickerLimit=32;
  for(const b of document.querySelectorAll('[data-sticker-filter]'))b.setAttribute('aria-pressed',b.dataset.stickerFilter===filter);
- $('stickerNote').textContent=filter==='meme'?'Sticker-size images, with original source links. Animated items use a still frame.':'Tap a sticker to add it as a layer.';
+ $('stickerNote').textContent=filter==='meme'?'Online sources, with original links. Added layers are saved on this device.':'Tap a sticker to add it as a layer.';
  let list=stickers;
  if(filter==='meme'){
   if(!memePromise){$('stickerGrid').replaceChildren();$('stickerCount').textContent='Loading…';$('stickerMore').hidden=true;}
@@ -821,14 +814,7 @@ async function showStickers(filter=activeStickerShelf,reset=false){
  $('stickerGrid').replaceChildren(...hits.slice(0,stickerLimit).map(s=>{
   const entry=document.createElement('div');entry.className='stickerEntry';
   const b=document.createElement('button');b.type='button';b.className='stickerTile';b.setAttribute('aria-label','Add '+s.name);
-  const im=document.createElement(s.source?'span':'img');
-  if(s.source){
-   im.className='atlasTile';im.setAttribute('aria-hidden','true');
-   im.style.width=s.w*.6+'px';im.style.height=s.h*.6+'px';
-   im.style.backgroundImage='url('+atlasUrl(s.atlas)+')';im.style.backgroundSize='576px 576px';
-   im.style.backgroundPosition=(-s.ax*.6)+'px '+(-s.ay*.6)+'px';
-  }else{im.src=s.url;im.alt='';im.loading='lazy';im.decoding='async';}
-
+  const im=document.createElement('img');im.src=s.url;im.alt='';im.loading='lazy';im.decoding='async';im.referrerPolicy='no-referrer';
   const t=document.createElement('span');t.textContent=s.name;b.append(im,t);b.onclick=()=>run(()=>addSticker(s));entry.append(b);
   if(s.source){const a=document.createElement('a');a.className='stickerSource';a.href=s.source;a.target='_blank';a.rel='noopener noreferrer';a.textContent='#'+s.n+' · Source';entry.append(a);}
   return entry;
