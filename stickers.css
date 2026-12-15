@@ -1,0 +1,18 @@
+.stickerFilters{display:flex;gap:6px}
+.stickerFilters button{background:#1e1b29;color:#d0c6de;padding:0 13px;min-height:37px;font-size:13px}
+.stickerFilters button[aria-pressed=true]{border-color:#a590d4;background:#34284b;color:#f7edff}
+#stickerGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.stickerTile{display:grid;grid-template-rows:104px auto;min-width:0;gap:6px;padding:7px;background:#201d2c;color:#f1eafa;overflow:hidden}
+.stickerTile img{width:100%;height:100%;object-fit:contain;display:block;filter:drop-shadow(0 3px 3px #0007)}
+.stickerTile span{font-size:11px;line-height:1.24;text-align:center;text-wrap:balance;padding-bottom:3px}
+.stickerTile:hover,.stickerTile:focus-visible{background:#2c253b;border-color:#aa90e0}
+@media(max-width:740px){body[data-panel=stickerPanel] .editor{grid-template-rows:minmax(0,1fr) minmax(160px,55%)}.stickerTile{grid-template-rows:84px auto}.dockItem{font-size:10px}}
+
+.stickerFilters{flex-wrap:wrap}.stickerFilters button{padding-inline:10px}
+.stickerSearch{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:6px}.stickerSearch input,.stickerSearch select{width:100%;min-width:0;font-size:16px}
+.stickerCaption{display:flex;align-items:center;gap:6px;font-size:13px}
+.stickerEntry{display:grid;grid-template-rows:1fr auto;min-width:0;gap:4px}.stickerSource{font-size:11px;text-align:center;color:#d8bee9;padding:4px}
+.stickerEntry .stickerTile{width:100%}#stickerMore{margin-top:7px}#stickerNote{margin:0;font-size:12px}
+.studioLinks{display:flex;flex-wrap:wrap;gap:12px;margin:10px 0}.studioLinks a{padding:7px 0}
+
+.stickerTile .atlasTile{display:block;place-self:center;padding:0;background-repeat:no-repeat}

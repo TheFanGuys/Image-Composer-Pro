@@ -5,3 +5,11 @@ An iPhone-first, local image editor. Add images as layers, arrange them by touch
 No account, keys, paid services or server-side image processing. Deploy the repository root to a static HTTPS host such as GitHub Pages. The editor and vault shell work offline after the first successful cache installation.
 
 See [the development checkpoint](DEVELOPMENT.md) for verified behavior and remaining work.
+
+### Studio sticker library
+
+Open **Stickers → Meme library** to browse 1,005 sourced sticker-size images.
+The original source for each entry is linked; review the source for license or reuse terms.
+Animated sources are represented by a still. The 42 original illustrations are under
+**Originals**. Caption text is an independent editable layer, not part of the art.
+Existing projects and the separate Meme Vault keep their original local storage.
