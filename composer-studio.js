@@ -1,3 +1,4 @@
+import {createAnimate} from './animate.js';
 import {loadOfflinePack,importOfflinePack} from './meme-offline.js';
 import {stickers} from './sticker-originals.js';
 import {put,get,all,id,storage,saveCreation} from './store.js';
@@ -105,8 +106,9 @@ function drawPhotoBorder(ctx,l,w,h){
   ctx.beginPath();ctx.rect(-w/2,-h/2,w,h);ctx.rect(-w/2+n,-h/2+n,w-2*n,h-2*n);
   ctx.fill('evenodd');
 }
-function render(target,ctx,doc){
+function render(target,ctx,doc,underlay){
   ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,target.width,target.height);
+  if(underlay)underlay(ctx,target);
   ctx.save();ctx.scale(target.width/doc.width,target.height/doc.height);
   for(const l of doc.layers){
     const im=bitmaps.get(l.asset);
@@ -946,6 +948,8 @@ try{const active=await get('projects','active');if(active){const p=await get('pr
   if(!active&&!(await all('projects')).some(x=>x?.layers?.length)&&!new URLSearchParams(location.search).has('vault'))await run(loadSample);
 }
 catch(e){status('Local storage could not be opened. Try a regular browser window.');}
+const animate=createAnimate({getScene:()=>scene,render,download,title:()=>projectTitle(scene),addText:()=>$('addText').click(),openStickers:()=>openDrawer('stickerPanel')});
+$('animate').onclick=()=>{if(ready&&!busy)animate.open();};
 if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});
 const vaultId=new URL(location.href).searchParams.get('vault');
 if(vaultId)await run(async()=>{

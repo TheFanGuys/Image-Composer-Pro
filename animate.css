@@ -1,0 +1,35 @@
+.animateDialog{--edge:#383440;--soft:#b7afc4;--glow:#ddc5ff;box-sizing:border-box;width:min(96vw,960px);max-height:94dvh;padding:0;border:1px solid var(--edge);border-radius:20px;background:#15131c;color:#f7f2fd;color-scheme:dark;overscroll-behavior:contain}
+.animateDialog::backdrop{background:#08060bcd}
+.animateDialog *{box-sizing:border-box}
+.animateDialog [hidden]{display:none!important}
+.animHead{position:sticky;top:0;z-index:2;background:#1b1824;display:flex;align-items:center;justify-content:space-between;padding:13px 18px;border-bottom:1px solid var(--edge)}
+.animHead small{color:var(--glow);font-size:10px;letter-spacing:.18em;font-weight:800}
+.animHead h2{margin:2px 0 0;font-size:23px;letter-spacing:-.04em}
+.animateDialog button,.animateDialog select{font:inherit;font-size:14px;min-height:44px;padding:6px 11px;border:1px solid var(--edge);border-radius:9px;background:#292432;color:#f8f3ff}
+.animateDialog button:disabled{opacity:.5}
+.animateDialog :focus-visible{outline:2px solid var(--glow);outline-offset:2px}
+.animateDialog button[data-primary]{background:#e3cdff;color:#23172d;font-weight:750;border-color:transparent}
+.animContent{padding:14px;display:grid;gap:13px}
+.animPreview{display:grid;gap:8px;min-width:0;align-content:start;margin:0}
+.animScreen{background:#0b0910;border:1px solid var(--edge);border-radius:12px;display:grid;place-items:center;overflow:hidden}
+.animScreen canvas{display:block;width:auto;height:auto;max-width:100%;max-height:min(43dvh,430px);object-fit:contain}
+.animToolbar,.animFields,.animActions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.animToolbar input[type=range]{min-width:75px;flex:1}
+.animStamp{font-variant-numeric:tabular-nums;min-width:83px;color:var(--soft);font-size:12px;text-align:right}
+.animateDialog input[type=range]{accent-color:#d7b1ff}
+.animTools{display:grid;gap:12px;min-width:0;align-content:start}
+.animGroup{padding:11px;border:1px solid var(--edge);border-radius:12px;background:#1d1926}
+.animGroup h3{font-size:14px;margin:0 0 8px}
+.animSub{font-size:12px;color:var(--soft);margin:7px 0 0;overflow-wrap:anywhere}
+.animFields label{font-size:12px;display:grid;gap:4px;flex:1}
+.animFields select,.animFields input[type=number]{width:100%;font-size:16px}
+.animFields input[type=number]{min-height:44px;border:1px solid var(--edge);border-radius:8px;padding:7px;background:#292432;color:inherit}
+.animLayers{max-height:215px;overflow:auto;display:grid;gap:4px;overscroll-behavior:contain}
+.animLayer{display:grid;grid-template-columns:minmax(0,1fr) minmax(110px,auto);align-items:center;gap:7px;padding:3px 0;font-size:13px}
+.animLayer span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.animFoot{padding:0 14px max(14px,env(safe-area-inset-bottom));display:grid;gap:6px}
+.animFoot p{margin:0;font-size:12px;min-height:1.2em;color:var(--soft)}
+.animFoot p[data-error=true]{color:#ffbcb4}
+.animFoot progress{width:100%;height:5px;accent-color:#d7b1ff}
+@media(min-width:730px){.animContent{grid-template-columns:1.35fr 1fr;padding:16px}.animScreen canvas{max-height:min(63dvh,600px)}}
+@media(max-width:460px){.animateDialog{max-width:none;width:100%;max-height:100dvh;margin:auto 0 0;border-radius:17px 17px 0 0}.animHead{padding:10px 14px}.animScreen canvas{max-height:29dvh}}

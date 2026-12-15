@@ -15,3 +15,18 @@ Animated sources are inserted as a still when direct loading is supported. The 4
 Existing projects and the separate Meme Vault keep their original local storage.
 
 Use **Stickers → Meme library → Install offline pack** to load a compatible local pack from Files. Pack copies stay on that device and are not uploaded.
+
+
+### Animate
+
+Open **Animate** in the editor dock. Use the canvas as-is or add a local video
+and set its in/out points (up to 8 seconds; source file up to 150 MB). Canvas
+layers remain editable in the main workspace and appear over the clip.
+Set a different motion for each layer or leave it still. Use Play or drag the
+preview slider, then Make GIF or Make MP4 and Save file. GIF exports are silent,
+and can repeat, play once, or reverse back to the beginning. MP4 exports play
+once; when supported by your browser they retain the clip's audio. Export codecs
+are browser-dependent; an unsupported MP4 option does not block GIF.
+The video and animation choices are session-only; a still-project save is
+unchanged. All processing runs on your device. The GIF worker uses vendored
+[gifenc 1.0.3](https://github.com/mattdesl/gifenc); see its license in `vendor/`.
