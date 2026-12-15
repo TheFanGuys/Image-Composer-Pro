@@ -60,3 +60,21 @@ html.cutout-open,html.cutout-open body{overflow:hidden;overscroll-behavior:none}
 #photoBorder label input[type=checkbox]{accent-color:var(--hot);width:20px;height:20px;min-height:0}
 #photoBorder input[type=color]{min-height:44px;width:60px;padding:4px}
 #photoBorder input[type=range]{min-width:0;flex:1;accent-color:var(--hot);touch-action:none}
+
+/* Text layers */
+.drawerTabs{grid-template-columns:repeat(4,minmax(0,1fr))}
+#textPanel .drawerHeading{margin-bottom:12px}
+#textControls{margin:12px 0 0;padding:0;border:0;min-width:0}
+#textControls[hidden],#typeGradient[hidden],#typeTextureAmount[hidden]{display:none}
+#textControls label{display:block;margin-bottom:8px;color:var(--muted);font-size:14px;min-width:0}
+#textControls :is(input:not([type=checkbox]),select,textarea){width:100%;margin-top:4px;min-width:0}
+#textControls textarea{display:block;resize:vertical;min-height:64px;padding:9px 10px;border:1px solid var(--edge);border-radius:8px;background:#151617;color:var(--ink);font:16px/1.35 system-ui}
+#textControls :is(select,input[type=number]){min-height:42px;font-size:16px}
+#textControls input[type=color]{height:42px}
+#textControls input[type=range]{height:32px;accent-color:var(--hot)}
+#textControls output{color:var(--hot);font-variant-numeric:tabular-nums}
+#textControls details{margin-top:10px;padding:8px 10px;border:1px solid var(--edge);border-radius:10px}
+#textControls summary{min-height:34px;cursor:pointer;font-weight:700;line-height:34px;color:var(--ink)}
+.typeGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:end;gap:0 12px}
+.typeToggles{display:flex;gap:9px;align-items:center;flex-wrap:wrap;min-height:44px}
+.typeToggles input{accent-color:var(--hot)}
