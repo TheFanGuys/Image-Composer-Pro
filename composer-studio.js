@@ -1,4 +1,4 @@
-import {createAnimate} from './animate.js?v=2';
+import {createAnimate} from './animate.js?v=3';
 import {loadOfflinePack,importOfflinePack} from './meme-offline.js';
 import {stickers} from './sticker-originals.js';
 import {put,get,all,id,storage,saveCreation} from './store.js';
