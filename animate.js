@@ -19,24 +19,61 @@ const UI=`
 <section class="animGroup"><h3>Layer motion</h3><div data-k="layers" class="animLayers"></div><div class="animToolbar"><button data-k="addText">Add text</button><button data-k="stickers">Add stickers</button></div><p class="animSub">Add and position layers on the canvas. Reopen Animate to preview them.</p></section>
 <section class="animGroup"><h3>Export</h3><div class="animFields"><label>Size<select data-k="size"><option value="360">360 px · compact</option><option value="540" selected>540 px · standard</option><option value="720">720 px · large</option></select></label><label>Frame rate<select data-k="fps"><option value="8">8 fps</option><option value="12" selected>12 fps</option><option value="18">18 fps</option></select></label></div>
 <div class="animActions"><button data-k="gif" data-primary>Make GIF</button><button data-k="mp4">Make MP4</button><button data-k="cancel" hidden>Cancel export</button></div>
-<p class="animSub">GIF is silent. MP4 plays once and can keep your clip’s sound. For the first release, the finished cut can keep up to 8 seconds of video.</p></section></div></div>
+<p class="animSub">MP4 keeps up to 60 seconds with sound where supported. GIF is silent and limited to 20 seconds, including the reverse pass. Source videos can be up to 1 GB.</p></section></div></div>
 <div class="animFoot"><progress data-k="progress" max="1" value="0" hidden></progress><p role="status" data-k="status"></p><div class="animActions" data-k="result" hidden><button data-k="save" data-primary>Save file</button><button data-k="share" hidden>Share…</button></div></div>`;
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 const ease=n=>{n=clamp(n,0,1);return n*n*(3-2*n)};
 const even=n=>Math.max(2,Math.round(n/2)*2);
 const abort=()=>new DOMException('Export canceled','AbortError');
-function eventWait(target,name,signal,ms=8000){
-  return new Promise((res,rej)=>{
-    const timer=setTimeout(()=>done(new Error('The video did not respond. Try a shorter MP4 or MOV clip.')),ms);
-    function done(e){clearTimeout(timer);target.removeEventListener(name,on);target.removeEventListener('error',err);signal?.removeEventListener('abort',stop);e?rej(e):res();}
-    const on=()=>done(),err=()=>done(new Error('This video format could not be decoded on this device.')),stop=()=>done(abort());
-    target.addEventListener(name,on,{once:true});target.addEventListener('error',err,{once:true});signal?.addEventListener('abort',stop,{once:true});if(signal?.aborted)stop();
+const maxClip=60,maxGif=20,maxSource=1_000_000_000;
+function videoError(video){
+  return new Error(video.error?.code===4
+    ?'This browser could not open the video format. Try an H.264 MP4 or a compatible MOV.'
+    :'The browser could not decode this video. Try saving a local copy from Photos or Files.');
+}
+function untilVideo(video,ready,signal,ms,message){
+  return new Promise((resolve,reject)=>{
+    const events=['loadedmetadata','loadeddata','canplay','seeked','timeupdate','progress','error','durationchange'];
+    let timer,poll,settled=false;
+    function finish(e){
+      if(settled)return;settled=true;clearTimeout(timer);clearInterval(poll);
+      for(const event of events)video.removeEventListener(event,check);
+      signal?.removeEventListener('abort',stop);
+      e?reject(e):resolve();
+    }
+    function check(){if(video.error)finish(videoError(video));else if(ready())finish();}
+    const stop=()=>finish(abort());
+    timer=setTimeout(()=>finish(new Error(message)),ms);
+    poll=setInterval(check,120);
+    for(const event of events)video.addEventListener(event,check);
+    signal?.addEventListener('abort',stop,{once:true});
+    if(signal?.aborted)stop();else check();
   });
 }
+function attachVideo(){
+  const v=document.createElement('video');
+  v.className='animDecoder';v.playsInline=true;v.setAttribute('aria-hidden','true');v.preload='metadata';
+  document.body.append(v);
+  return v;
+}
+function releaseVideo(v){v.pause();v.removeAttribute('src');v.load();v.remove();}
+async function loadVideo(v,url,signal){
+  v.src=url;v.load();
+  await untilVideo(v,()=>v.readyState>=1,signal,45000,'Composer could not read the video details. Make sure the file is downloaded from iCloud, then select it again.');
+}
 async function seek(video,time,signal){
-  const t=clamp(time,0,Math.max(0,video.duration-.005));
-  if(Math.abs(video.currentTime-t)<.004&&video.readyState>=2&&!video.seeking)return;
-  const p=eventWait(video,'seeked',signal);video.currentTime=t;await p;
+  const target=clamp(time,0,Math.max(0,video.duration-.02));
+  if(signal?.aborted)throw abort();
+  if(Math.abs(video.currentTime-target)<.004&&video.readyState>=2&&!video.seeking)return;
+  video.preload='auto';
+  // On some iPhone Safari configurations a paused element will not fetch its first frame.
+  if(video.readyState<2&&video.muted){
+    const prime=video.play();
+    if(prime)prime.then(()=>{if(video.muted)video.pause();},()=>{});
+  }
+  video.currentTime=target;
+  await untilVideo(video,()=>video.readyState>=2&&!video.seeking&&Math.abs(video.currentTime-target)<.07,
+    signal,25000,'This frame did not decode in time. Try MP4 export, or open a locally saved H.264 copy.');
 }
 const opts=[['still','Still'],['zoom','Slow zoom'],['pan','Pan'],['pop','Pop in'],['slide','Slide up'],['fade','Fade in']];
 function timed(l,e,t,d){
@@ -189,10 +226,10 @@ export function createAnimate({getScene,render,download,title,addText,openSticke
       if(!state.video)return;
       const v=state.video,spot=atPlayhead();
       if(state.loop==='bounce'&&t>seconds()){v.pause();if(!v.seeking)scrub();return;}
-      if(clip!==spot.i||Math.abs(v.currentTime-spot.source)>.18){
+      if(!v.seeking&&(clip!==spot.i||Math.abs(v.currentTime-spot.source)>.65)){
         clip=spot.i;v.currentTime=spot.source;
       }
-      if(v.paused)v.play().catch(()=>{});
+      if(v.paused&&!v.seeking)v.play().catch(()=>{});
     };
     syncVideo();
     const advance=now=>{
@@ -208,26 +245,29 @@ export function createAnimate({getScene,render,download,title,addText,openSticke
   }
   function disposeVideo(s){
     if(!s?.video)return;
-    s.video.pause();s.video.removeAttribute('src');s.video.load();URL.revokeObjectURL(s.url);s.video=null;s.url=null;
+    releaseVideo(s.video);URL.revokeObjectURL(s.url);s.video=null;s.url=null;
   }
   async function importVideo(file){
     if(!file)return;
     stop();clearResult();
-    if(file.size>150*1024*1024){note('Choose a clip under 150 MB. Trim a larger video in Photos first.',true);return;}
+    if(file.size>maxSource){note('The source limit is 1 GB. Save a smaller or lower-resolution copy and try again.',true);return;}
     loading?.abort();const ctl=new AbortController();loading=ctl;
-    const v=document.createElement('video');v.playsInline=true;v.muted=true;v.preload='auto';const url=URL.createObjectURL(file);
+    const v=attachVideo();v.muted=true;const url=URL.createObjectURL(file);
     try{
-      note('Opening clip…');const p=eventWait(v,'loadeddata',ctl.signal,12000);v.src=url;await p;
+      note('Reading video details…');await loadVideo(v,url,ctl.signal);
       if(!(v.videoWidth&&v.videoHeight&&Number.isFinite(v.duration)&&v.duration>.1))throw Error('Choose a playable clip longer than a tenth of a second.');
-      disposeVideo(state);Object.assign(state,{video:v,url,name:file.name,segments:[{inAt:0,outAt:Math.min(3,v.duration)}],selected:0,undo:[],overlay:!getScene().layers.some(l=>!l.hidden&&!l.text&&!l.shape)});t=0;
-      v.addEventListener('seeked',()=>{if(dialog.open&&!job&&state.video===v)frame();});refresh();note('Clip ready. Set the in and out points.');
-    }catch(e){v.removeAttribute('src');v.load();URL.revokeObjectURL(url);if(e.name!=='AbortError')note(e.message,true);}
+      disposeVideo(state);Object.assign(state,{video:v,url,name:file.name,segments:[{inAt:0,outAt:Math.min(maxClip,v.duration)}],selected:0,undo:[],overlay:!getScene().layers.some(l=>!l.hidden&&!l.text&&!l.shape)});t=0;
+      for(const event of ['loadeddata','seeked','pause'])v.addEventListener(event,()=>{if(dialog.open&&!job&&state.video===v)frame();});
+      refresh();note(v.duration>maxClip?'Clip ready. The first 60 seconds are selected. Change In to jump to a later part.':'Clip ready. Play or drag the slider to start editing.');
+      // Do not make import success depend on an autoplay or first-frame event.
+      v.preload='auto';v.play().then(()=>{if(state.video===v&&!playing)v.pause();},()=>{});
+    }catch(e){releaseVideo(v);URL.revokeObjectURL(url);if(e.name!=='AbortError')note(e.message,true);}
     finally{if(loading===ctl)loading=null;}
   }
   function trim(key){
     stop();
     const v=state.video;if(!v)return;
-    const index=state.selected,seg=state.segments[index],remaining=8-(seconds()-length(seg));
+    const index=state.selected,seg=state.segments[index],remaining=maxClip-(seconds()-length(seg));
     const left=state.segments[index-1]?.outAt??0,right=state.segments[index+1]?.inAt??v.duration;
     const entered=Number(el(key).value);if(!Number.isFinite(entered)){refresh();return;}
     const next={...seg};
@@ -278,12 +318,12 @@ export function createAnimate({getScene,render,download,title,addText,openSticke
   async function movie(cv,g,fps,signal){
     const mime=mp4Type();if(!mime)throw Error('MP4 recording is unavailable on this browser. GIF export still works.');
     // Use a separate video element so the preview stays muted and is reusable for later exports.
-    const v=state.video?document.createElement('video'):null;
+    const v=state.video?attachVideo():null;
     const Audio=window.AudioContext||window.webkitAudioContext;
     let ac,source,dest,gate,stream,rec,tick=0,timer=0;let onAbort;
     try{
       // Resume Web Audio before the first awaited media operation (iPhone user gesture).
-      if(v){if(!Audio)throw Error('This browser cannot preserve video audio. Try GIF or open in Safari.');ac=new Audio();const resuming=ac.resume();resuming.catch(()=>{});v.playsInline=true;v.preload='auto';v.volume=1;source=ac.createMediaElementSource(v);dest=ac.createMediaStreamDestination();gate=ac.createGain();source.connect(gate);gate.connect(dest);const p=eventWait(v,'loadeddata',signal);v.src=state.url;await Promise.all([p,resuming]);await seek(v,state.segments[0].inAt,signal);}
+      if(v){if(!Audio)throw Error('This browser cannot preserve video audio. Try GIF or open in Safari.');ac=new Audio();const resuming=ac.resume();resuming.catch(()=>{});v.volume=1;source=ac.createMediaElementSource(v);dest=ac.createMediaStreamDestination();gate=ac.createGain();source.connect(gate);gate.connect(dest);await Promise.all([loadVideo(v,state.url,signal),resuming]);}
       if(signal.aborted)throw abort();
       paint(cv,g,0,v);stream=cv.captureStream(fps);if(dest)for(const track of dest.stream.getAudioTracks())stream.addTrack(track);
       // A standard MP4 is one playback. Bounce remains available in GIF.
@@ -298,6 +338,12 @@ export function createAnimate({getScene,render,download,title,addText,openSticke
       async function recordPart(seg,base){
         const span=seg?length(seg):d;
         if(v){
+          if(base===0&&v.readyState<2){
+            gate.gain.value=0;v.preload='auto';
+            const prime=v.play();prime?.catch(()=>{});
+            try{await untilVideo(v,()=>v.readyState>=2,signal,25000,'The first frame could not be decoded. Try a locally saved H.264 MP4.');}
+            finally{v.pause();}
+          }
           await seek(v,seg.inAt,signal);
           paint(cv,g,base,v,true);
         }
@@ -319,7 +365,7 @@ export function createAnimate({getScene,render,download,title,addText,openSticke
                 if(at>=span||v?.ended)resolve();else tick=requestAnimationFrame(animate);
               }catch(e){reject(e);}
             };
-            tick=requestAnimationFrame(animate);timer=setTimeout(()=>reject(Error('Video recording timed out. Keep Composer visible during export.')),span*1000+5000);
+            tick=requestAnimationFrame(animate);timer=setTimeout(()=>reject(Error('Video recording timed out. Keep Composer visible during export.')),span*1000+15000);
           });
         }finally{clearTimeout(timer);cancelAnimationFrame(tick);signal.removeEventListener('abort',onAbort);}
         if(v){gate.gain.value=0;v.pause();}
@@ -332,7 +378,10 @@ export function createAnimate({getScene,render,download,title,addText,openSticke
         }
       }else await recordPart(null,0);
       rec.stop();
-      const b=await stopped;
+      let waitStop;
+      const b=await Promise.race([stopped,new Promise((_,reject)=>{
+        waitStop=setTimeout(()=>reject(Error('Could not finish this MP4. Keep the app visible and try a smaller export.')),20000);
+      })]).finally(()=>clearTimeout(waitStop));
       const sig=await b.slice(4,8).text();
       if(b.size<200||sig!=='ftyp')throw Error('This browser did not produce an MP4. Try GIF instead.');
       return b;
@@ -340,11 +389,14 @@ export function createAnimate({getScene,render,download,title,addText,openSticke
       signal.removeEventListener('abort',onAbort);clearTimeout(timer);cancelAnimationFrame(tick);
       if(rec?.state!=='inactive'&&rec)try{rec.stop();}catch{}
       stream?.getTracks().forEach(tr=>tr.stop());dest?.stream.getTracks().forEach(tr=>tr.stop());
-      if(v){v.pause();v.removeAttribute('src');v.load();}if(ac)ac.close().catch(()=>{});
+      if(v)releaseVideo(v);if(ac)ac.close().catch(()=>{});
     }
   }
   async function produce(format){
     if(job||loading)return;
+    if(format==='gif'&&duration()>maxGif+.001){
+      note('The GIF would be '+stampTime(duration())+'. Trim it to 20 seconds or use MP4 for the longer cut.',true);return;
+    }
     stop();clearResult();const ctl=new AbortController();job=ctl;actions();el('progress').hidden=false;el('progress').value=0;note('Making '+format.toUpperCase()+'… Keep this screen open.');
     const cv=document.createElement('canvas'),[w,h]=dimensions(Number(el('size').value)),fps=Number(el('fps').value);
     cv.width=w;cv.height=h;const g=cv.getContext('2d',{alpha:false,willReadFrequently:format==='gif'});
