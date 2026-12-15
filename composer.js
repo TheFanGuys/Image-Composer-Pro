@@ -1,5 +1,6 @@
 import {put,get,all,id,storage,saveCreation} from './store.js';
 import {kinds,valid as validShape,size as shapeSize,paintShape,traceShape} from './shapes.js';
+import {fonts,textDefaults,validText,safeText,textSize,textMatrix,paintText} from './text-layers.js';
 import {cutLayer} from './cutout.js';
 const $=s=>document.getElementById(s), c=$('stage'), ctx=c.getContext('2d');
 const blank=()=>({id:id(),name:'',width:1200,height:900,layers:[]});
@@ -30,6 +31,7 @@ function layerImage(l){
 }
 function layerSize(l){
   if(l.shape)return shapeSize(l.shape);
+  if(l.text)return textSize(l.text);
   const im=layerImage(l);return im?[im.width,im.height]:[0,0];
 }
 const pixel=document.createElement('canvas');pixel.width=pixel.height=1;
@@ -41,7 +43,11 @@ function hitAt(p){
     const dx=p.x-l.x*c.width,dy=p.y-l.y*c.height;
     const x=(dx*Math.cos(a)+dy*Math.sin(a))/(l.scale*l.flip);
     const y=(-dx*Math.sin(a)+dy*Math.cos(a))/(l.scale*l.flipY);
-    if(l.shape){
+    if(l.text){
+      const [u,v,s,t]=textMatrix(l.text),det=u*t-v*s;
+      const xx=(t*x-s*y)/det,yy=(u*y-v*x)/det;
+      if(Math.abs(xx)<=w/2&&Math.abs(yy)<=h/2)return l;
+    }else if(l.shape){
       traceShape(pickCtx,l.shape);
       // Give narrow outlines a few extra screen pixels for touch selection.
       pickCtx.lineWidth=Math.max(l.shape.line,6*c.width/(c.clientWidth*l.scale));
@@ -65,7 +71,8 @@ function selectionRing(){
   ring.style.top=(view.top-parent.top-c.parentElement.clientTop+l.y*view.height)+'px';
   ring.style.width=(w*l.scale*view.width/c.width)+'px';
   ring.style.height=(h*l.scale*view.height/c.height)+'px';
-  ring.style.transform='translate(-50%,-50%) rotate('+l.angle+'deg)';
+  const matrix=l.text?textMatrix(l.text):null;
+  ring.style.transform='translate(-50%,-50%) rotate('+l.angle+'deg)'+(matrix?' scale('+l.flip+','+l.flipY+') matrix('+matrix.join(',')+',0,0)':'');
 }
 if(typeof ResizeObserver==='function')new ResizeObserver(selectionRing).observe(c);
 const basePhotoBorder={on:false,color:'#ffffff',width:3};
@@ -83,9 +90,10 @@ function draw(){
   ctx.clearRect(0,0,c.width,c.height);
   for(const l of scene.layers){
     const im=bitmaps.get(l.asset);
-    if(l.hidden||(!im&&!l.shape))continue;
+    if(l.hidden||(!im&&!l.shape&&!l.text))continue;
     ctx.save();ctx.translate(l.x*c.width,l.y*c.height);ctx.rotate(l.angle*Math.PI/180);
     ctx.scale(l.scale*l.flip,l.scale*l.flipY);ctx.globalAlpha=l.opacity;
+    if(l.text){ctx.transform(...textMatrix(l.text),0,0);paintText(ctx,l.text);ctx.restore();continue;}
     if(l.shape){paintShape(ctx,l.shape);ctx.restore();continue;}
     const image=layerImage(l);
     ctx.drawImage(image,-im.width/2,-im.height/2);drawPhotoBorder(l,im.width,im.height);ctx.restore();
@@ -107,9 +115,11 @@ function sync(){
   setIconState('lock',!!l?.locked,'Lock layer','Unlock layer');
   for(const k of changeIds)$(k).disabled=!l||(l.locked&&!['lock','hide'].includes(k));
   for(const k of settings)if(l)$(k).value=l[k]*factors[k];
-  $('cutout').disabled||=!!l?.shape;
+  $('cutout').disabled||=!!(l?.shape||l?.text);
   $('layerControls').hidden=!l;
-  $('photoOnly').hidden=!l||!!l.shape;
+  $('photoOnly').hidden=!l||!!(l.shape||l.text);
+  $('jumpText').hidden=!l?.text;
+  syncText(l);
   syncPhotoBorder(l);
   $('noLayers').hidden=!!l;
   $('shapeHint').hidden=!!l?.shape;
@@ -159,7 +169,7 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 window.addEventListener('pagehide',flushAutosave);
 function changed(){sync();schedule();}
 function syncPhotoBorder(l){
-  const visible=!!l&&!l.shape,b=l?.photoBorder||basePhotoBorder;
+  const visible=!!l&&!l.shape&&!l.text,b=l?.photoBorder||basePhotoBorder;
   $('photoBorder').hidden=!visible;
   $('photoBorderOptions').hidden=!b.on;
   $('photoBorderOn').checked=b.on;
@@ -170,7 +180,7 @@ function syncPhotoBorder(l){
 }
 const validPhotoBorder=b=>b&&typeof b.on==='boolean'&&typeof b.color==='string'&&/^#[0-9a-f]{6}$/i.test(b.color)&&Number.isInteger(b.width)&&b.width>=1&&b.width<=20;
 function setPhotoBorder(field,value,historyStep=true){
-  const l=layer();if(!l||l.shape||l.locked||busy)return;
+  const l=layer();if(!l||l.shape||l.text||l.locked||busy)return;
   const b=l.photoBorder||basePhotoBorder;if(b[field]===value)return;
   if(historyStep)checkpoint();l.photoBorder={...b,[field]:value};changed();
 }
@@ -188,7 +198,7 @@ async function decode(blob){
   finally{URL.revokeObjectURL(u);}
 }
 async function openProject(record){
-  for(const asset of new Set(record.layers.filter(l=>!l.shape).flatMap(l=>l.mask?[l.asset,l.mask,...(l.rawMask?[l.rawMask]:[])]:[l.asset])))if(!bitmaps.has(asset)){
+  for(const asset of new Set(record.layers.filter(l=>!l.shape&&!l.text).flatMap(l=>l.mask?[l.asset,l.mask,...(l.rawMask?[l.rawMask]:[])]:[l.asset])))if(!bitmaps.has(asset)){
     const blob=await get('assets',asset);if(!blob)throw Error('A saved image is missing.');
     bitmaps.set(asset,await decode(blob));assetCache.set(asset,blob);
   }
@@ -222,7 +232,7 @@ async function run(job){
   if(busy||!ready)return;
   busy=true;try{await job();}catch(e){status(e.message||'Could not complete this action.');}finally{busy=false;}
 }
-const fit=l=>{const [w,h]=l.shape?shapeSize(l.shape):[bitmaps.get(l.asset).width,bitmaps.get(l.asset).height];l.scale=Math.min(20,scene.width/w,scene.height/h);l.x=l.y=.5;};
+const fit=l=>{const [w,h]=layerSize(l);const [a,b,d,e]=l.text?textMatrix(l.text):[1,0,0,1];l.scale=Math.min(20,scene.width/(Math.abs(a)*w+Math.abs(d)*h),scene.height/(Math.abs(b)*w+Math.abs(e)*h));l.x=l.y=.5;};
 function makeLayer(asset,name){const l={id:id(),asset,name,x:.5,y:.5,scale:1,angle:0,opacity:1,flip:1,flipY:1,hidden:false,locked:false};fit(l);if(scene.layers.length)l.scale*=.62;return l;}
 $('images').onchange=e=>{const files=[...e.target.files];e.target.value='';run(async()=>{
   if(!files.length)return;
@@ -293,7 +303,7 @@ c.onpointerdown=e=>{
     moved=false;const hit=hitAt(p);emptyTouch=!hit;
     if(hit){
       selected=hit.id;sync();
-      const target=hit.shape?'shapePanel':'layerPanel';
+      const target=hit.text?'textPanel':hit.shape?'shapePanel':'layerPanel';
       if($(target).hidden)openDrawer(target);
     }
   }
@@ -314,7 +324,7 @@ c.onpointermove=e=>{
     l.x=(g.x+ratio*(dx*Math.cos(rad)-dy*Math.sin(rad)))/c.width;l.y=(g.y+ratio*(dx*Math.sin(rad)+dy*Math.cos(rad)))/c.height;
     l.scale*=ratio;l.angle=wrapAngle(l.angle+rad*180/Math.PI);
   }else{l.x+=(g.x-prev.x)/c.width;l.y+=(g.y-prev.y)/c.height;}
-  draw();syncShapeTransform(l);prev=g;schedule();
+  draw();syncShapeTransform(l);if(l.text)syncText(l);prev=g;schedule();
 };
 c.onpointerup=c.onpointercancel=c.onlostpointercapture=e=>{
   if(!pts.delete(e.pointerId))return;
@@ -357,7 +367,7 @@ $('export').onclick=()=>run(async()=>{
 const dataURL=b=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=no;r.readAsDataURL(b);});
 $('backup').onclick=()=>run(async()=>{
   const snapshot=clone(scene), assets={};
-  for(const key of new Set(snapshot.layers.filter(x=>!x.shape).flatMap(x=>x.mask?[x.asset,x.mask,...(x.rawMask?[x.rawMask]:[])]:[x.asset])))assets[key]=await dataURL(assetCache.get(key));
+  for(const key of new Set(snapshot.layers.filter(x=>!x.shape&&!x.text).flatMap(x=>x.mask?[x.asset,x.mask,...(x.rawMask?[x.rawMask]:[])]:[x.asset])))assets[key]=await dataURL(assetCache.get(key));
   download(new Blob([JSON.stringify({format:'icp-project',version:1,scene:snapshot,assets})],{type:'application/json'}),'composition-backup.json');status('Project backup exported.');
 });
 const inlineImage=/^data:image\/[a-z0-9.+-]+;base64,/i;
@@ -373,9 +383,14 @@ async function restoreImport(file){
     ![record.width,record.height].every(x=>Number.isInteger(x)&&x>=1&&x<=6000)||record.width*record.height>28e6)throw Error('Invalid canvas or layer count.');
   const prepared=new Map(), clean={...blank(),name:record.name.slice(0,100),width:record.width,height:record.height};
   for(const v of record.layers){
-    if(!v||typeof v.name!=='string'||(v.shape?!validShape(v.shape):typeof v.asset!=='string'||!Object.hasOwn(assets,v.asset))||
+    if(!v||typeof v.name!=='string'||(v.text?v.shape||!validText(v.text):v.shape?!validShape(v.shape):typeof v.asset!=='string'||!Object.hasOwn(assets,v.asset))||
       ![v.x,v.y,v.scale,v.angle,v.opacity].every(Number.isFinite)||v.scale<=0||v.scale>20||v.opacity<0||v.opacity>1||
       Math.abs(v.x)>1000||Math.abs(v.y)>1000||![1,-1].includes(v.flip)||![1,-1].includes(v.flipY))throw Error('Invalid layer in backup.');
+    if(v.text){
+      const {name,x,y,scale,angle,opacity,flip,flipY,hidden,locked}=v;
+      clean.layers.push({id:id(),name:name.slice(0,160),x,y,scale,angle,opacity,flip,flipY,hidden:!!hidden,locked:!!locked,text:safeText(v.text)});
+      continue;
+    }
     if(v.shape){
       const {name,x,y,scale,angle,opacity,flip,flipY,hidden,locked}=v;
       const {kind,fill,color,end,stroke,line,direction,border}=v.shape;
@@ -434,6 +449,58 @@ for(const [key,field] of Object.entries(shapeFields)){
  e.addEventListener('blur',()=>styleEdits.delete(key));
 }
 sync();
+const typeFields=[...Object.keys(textDefaults),'scale','angle'];
+for(const [key,[label,family]] of Object.entries(fonts)){
+  const option=new Option(label,key);option.style.fontFamily=family;$('type-font').append(option);
+}
+const typeEdits=new Map();
+function syncText(l){
+  const t=l?.text;
+  $('textHint').hidden=!!t;$('textControls').hidden=!t;$('textControls').disabled=!t||l.locked;
+  if(!t)return;
+  for(const key of typeFields){
+    const el=$('type-'+key), val=key==='scale'?Math.round(l.scale*100):key==='angle'?Math.round(l.angle):t[key];
+    if(el.type==='checkbox')el.checked=val;
+    else if((el.type!=='number'||document.activeElement!==el)&&el.value!==String(val))el.value=val;
+    const out=$('value-'+key);if(out)out.value=val+el.dataset.unit;
+  }
+  $('typeGradient').hidden=t.fill!=='gradient';
+  $('typeTextureAmount').hidden=t.texture==='none';
+}
+function editText(key,el){
+  const l=layer();if(!l?.text||l.locked||busy)return;
+  if(el.type==='number'&&(!el.value||!el.validity.valid))return;
+  const v=el.type==='checkbox'?el.checked:['range','number'].includes(el.type)?Number(el.value):el.value;
+  const current=key==='scale'?l.scale*100:key==='angle'?l.angle:l.text[key];
+  if(v===current)return;
+  if(typeEdits.get(key)!==l.id){checkpoint();typeEdits.set(key,l.id);}
+  if(key==='scale')l.scale=v/100;
+  else if(key==='angle')l.angle=v;
+  else {
+    const next={...l.text,[key]:v};
+    if(!validText(next))return;
+    l.text=next;
+    if(key==='value')l.name=v.trim().replace(/\s+/g,' ').slice(0,65)||'Text';
+  }
+  changed();
+}
+for(const key of typeFields){
+  const el=$('type-'+key);
+  el.oninput=()=>editText(key,el);
+  el.onchange=()=>{editText(key,el);typeEdits.delete(key);};
+  el.onblur=()=>{typeEdits.delete(key);if(el.type==='number'&&layer()?.text)el.value=layer().text.size;};
+  el.onpointerdown=()=>typeEdits.delete(key);
+}
+$('jumpText').onclick=()=>openDrawer('textPanel');
+$('addText').onclick=()=>{
+  if(!ready||busy)return;
+  if(scene.layers.length>=50){status('This project already has 50 layers.');return;}
+  checkpoint();
+  const t={...textDefaults,size:Math.round(cap(scene.width*.08,24,250))};
+  const l={id:id(),name:t.value,text:t,x:.5,y:.5,scale:1,angle:0,opacity:1,flip:1,flipY:1,hidden:false,locked:false};
+  scene.layers.push(l);selected=l.id;openDrawer('textPanel');changed();
+  const el=$('type-value');el.focus({preventScroll:true});el.select();
+};
 try{const active=await get('projects','active');if(active){const p=await get('projects',active);if(p)await openProject(p);}await library();ready=true;}
 catch(e){status('Local storage could not be opened. Try a regular browser window.');}
 if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});
@@ -448,7 +515,7 @@ function makeMaskBitmap(l){
  x.globalCompositeOperation='source-in';x.drawImage(im,0,0);
  renderMasks.set(key,cv);
 }
-$('cutout').onclick=()=>{const l=layer();if(!l||l.locked||busy)return;
+$('cutout').onclick=()=>{const l=layer();if(!l||l.shape||l.text||l.locked||busy)return;
  cutLayer(bitmaps.get(l.asset),bitmaps.get(l.rawMask||l.mask),async(blob,feather,raw,settings)=>{
   const key=id(),rawKey=id(),im=await decode(blob),rawIm=await decode(raw);
   await storage('assets','readwrite',t=>{t.put(blob,key);return t.put(raw,rawKey);});

@@ -1,6 +1,6 @@
 const prefix='icp-shell-';
-const cacheName=prefix+'v16';
-const files=['./','./index.html','./studio.css','./composer.js','./store.js','./shapes.js','./cutout.js','./edge-mask.js','./cutout-worker.js','./meme-vault.html','./legacy-composer.html','./app.webmanifest','./icon.svg','./apple-touch-icon.png','./icon-192.png','./icon-512.png'];
+const cacheName=prefix+'v17';
+const files=['./','./index.html','./studio.css','./studio.css?v=17','./composer.js','./composer.js?v=17','./text-layers.js','./store.js','./shapes.js','./cutout.js','./edge-mask.js','./cutout-worker.js','./meme-vault.html','./legacy-composer.html','./app.webmanifest','./icon.svg','./apple-touch-icon.png','./icon-192.png','./icon-512.png'];
 self.addEventListener('install',event=>{self.skipWaiting();event.waitUntil(caches.open(cacheName).then(cache=>cache.addAll(files)));});
 self.addEventListener('activate',event=>event.waitUntil((async()=>{for(const key of await caches.keys()) if(key.startsWith(prefix)&&key!==cacheName) await caches.delete(key); await clients.claim();})()));
 self.addEventListener('fetch',event=>{
