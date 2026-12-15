@@ -1,3 +1,4 @@
+import {loadOfflinePack,importOfflinePack} from './meme-offline.js';
 import {stickers} from './sticker-originals.js';
 import {put,get,all,id,storage,saveCreation} from './store.js';
 import {kinds,valid as validShape,size as shapeSize,paintShape,traceShape} from './shapes-studio4.js';
@@ -753,7 +754,37 @@ $('shareImage').onclick=async()=>{
 const stickerAssets=new Map();
 let activeStickerShelf='original', stickerLimit=32, memePromise=null, stickerPass=0;
 const stickerBase=(name,x,y)=>({id:id(),name,x,y,scale:1,angle:0,opacity:1,flip:1,flipY:1,hidden:false,locked:false});
+let localMemeSheets=null, localMemeUrls=[];
+const localSheetImages=new Map();
+function setLocalMemeSheets(sheets){
+ for(const url of localMemeUrls)URL.revokeObjectURL(url);
+ localSheetImages.clear();localMemeSheets=Array.isArray(sheets)&&sheets.length===28?sheets:null;
+ localMemeUrls=localMemeSheets?localMemeSheets.map(sheet=>URL.createObjectURL(sheet)):[];
+ $('offlinePackState').textContent=localMemeSheets?'1,005 installed on this device':'Choose the sticker pack from Files once.';
+ $('installMemePack').textContent=localMemeSheets?'Replace offline pack':'Install offline pack';
+}
+const offlinePackReady=loadOfflinePack().then(sheets=>{if(!localMemeSheets)setLocalMemeSheets(sheets);}).catch(()=>{});
+$('installMemePack').onclick=()=>$('memePackFile').click();
+$('memePackFile').onchange=async e=>{
+ const [f]=e.target.files;e.target.value='';if(!f)return;
+ $('installMemePack').disabled=true;$('offlinePackState').textContent='Installing sticker pack…';
+ try{const sheets=await importOfflinePack(f);stickerAssets.clear();setLocalMemeSheets(sheets);await showStickers('meme',true);}
+ catch(err){$('offlinePackState').textContent=err.message||'Could not install the pack. Try again.';}
+ finally{$('installMemePack').disabled=false;}
+};
+async function localMemeBlob(sticker){
+ if(!localSheetImages.has(sticker.atlas)){
+  if(localSheetImages.size>=5)localSheetImages.delete(localSheetImages.keys().next().value);
+  const promise=decode(localMemeSheets[sticker.atlas]);localSheetImages.set(sticker.atlas,promise);
+  promise.catch(()=>localSheetImages.delete(sticker.atlas));
+ }
+ const image=await localSheetImages.get(sticker.atlas);
+ const cv=document.createElement('canvas');cv.width=sticker.w;cv.height=sticker.h;
+ cv.getContext('2d').drawImage(image,sticker.ax,sticker.ay,cv.width,cv.height,0,0,cv.width,cv.height);
+ return imageBlob(cv,'image/png');
+}
 async function stickerBlob(sticker){
+ if(sticker.source&&localMemeSheets)return localMemeBlob(sticker);
  const r=await fetch(sticker.url,{signal:AbortSignal.timeout(15000)});
  if(!r.ok)throw Error('Could not load sticker');
  const blob=await r.blob();
@@ -798,11 +829,14 @@ async function showStickers(filter=activeStickerShelf,reset=false){
  for(const b of document.querySelectorAll('[data-sticker-filter]'))b.setAttribute('aria-pressed',b.dataset.stickerFilter===filter);
  $('stickerNote').textContent=filter==='meme'?'Online sources, with original links. Added layers are saved on this device.':'Tap a sticker to add it as a layer.';
  let list=stickers;
+  $('offlineStickerTools').hidden=filter!=='meme';
  if(filter==='meme'){
+  await offlinePackReady;
   if(!memePromise){$('stickerGrid').replaceChildren();$('stickerCount').textContent='Loading…';$('stickerMore').hidden=true;}
   try{list=await memeLibrary();}catch(e){if(pass===stickerPass)$('stickerNote').textContent='Could not load the meme index. Reopen Stickers to retry.';return;}
  }
  if(pass!==stickerPass)return;
+ if(filter==='meme'&&localMemeSheets)$('stickerNote').textContent='Installed pack. Tap any sticker to add it offline.';
  const sel=$('stickerCategory'), last=sel.value;
  const options=['',...new Set(list.map(x=>x.group))];
  if(options.join('|')!==[...sel.options].map(o=>o.value).join('|')){sel.replaceChildren(...options.map(g=>new Option(g||'All categories',g)));sel.value=options.includes(last)?last:'';}
@@ -814,7 +848,15 @@ async function showStickers(filter=activeStickerShelf,reset=false){
  $('stickerGrid').replaceChildren(...hits.slice(0,stickerLimit).map(s=>{
   const entry=document.createElement('div');entry.className='stickerEntry';
   const b=document.createElement('button');b.type='button';b.className='stickerTile';b.setAttribute('aria-label','Add '+s.name);
-  const im=document.createElement('img');im.src=s.url;im.alt='';im.loading='lazy';im.decoding='async';im.referrerPolicy='no-referrer';
+  const useLocal=!!(s.source&&localMemeSheets);
+  const im=document.createElement(useLocal?'span':'img');
+  if(useLocal){
+   im.className='atlasTile';im.setAttribute('aria-hidden','true');
+   im.style.width=s.w*.6+'px';im.style.height=s.h*.6+'px';
+   im.style.backgroundImage='url('+localMemeUrls[s.atlas]+')';im.style.backgroundSize='576px 576px';
+   im.style.backgroundPosition=(-s.ax*.6)+'px '+(-s.ay*.6)+'px';
+  }else{im.src=s.url;im.alt='';im.loading='lazy';im.decoding='async';im.referrerPolicy='no-referrer';}
+
   const t=document.createElement('span');t.textContent=s.name;b.append(im,t);b.onclick=()=>run(()=>addSticker(s));entry.append(b);
   if(s.source){const a=document.createElement('a');a.className='stickerSource';a.href=s.source;a.target='_blank';a.rel='noopener noreferrer';a.textContent='#'+s.n+' · Source';entry.append(a);}
   return entry;

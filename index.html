@@ -15,7 +15,7 @@
 <section class="panel drawer taskDrawer" id="stickerPanel" hidden><div class="drawerHeading"><h2>Stickers</h2><span id="stickerCount"></span></div>
 <div class="stickerFilters" role="group" aria-label="Sticker library"><button type="button" data-sticker-filter="original" aria-pressed="true">Originals</button><button type="button" data-sticker-filter="meme" aria-pressed="false">Meme library</button></div>
 <div class="stickerSearch"><input id="stickerQuery" type="search" placeholder="Search stickers…" aria-label="Search stickers"><select id="stickerCategory" aria-label="Sticker category"><option value="">All styles</option></select></div>
-<p id="stickerNote" class="panelNote">Tap a sticker to add it as a layer.</p>
+<div id="offlineStickerTools" hidden><button id="installMemePack" type="button">Install offline pack</button><input id="memePackFile" type="file" accept=".json,application/json" hidden><small id="offlinePackState" role="status"></small></div><p id="stickerNote" class="panelNote">Tap a sticker to add it as a layer.</p>
 <label class="stickerCaption"><input type="checkbox" id="withStickerCaption" checked> Add editable caption</label>
 <div id="stickerGrid"></div><button id="stickerMore" type="button" hidden>Show more</button></section><section class="panel drawer taskDrawer" id="photoPanel" hidden><div class="drawerHeading"><h2>Photos</h2></div>
 <div class="toolPair"><button type="button" class="hot" id="importPhoto">Add photo</button><button type="button" id="pastePhoto">Paste image</button></div>
