@@ -13,3 +13,5 @@ The original source for each entry is linked; review the source for license or r
 Animated sources are inserted as a still when direct loading is supported. The 42 original illustrations are under
 **Originals**. Caption text is an independent editable layer, not part of the art.
 Existing projects and the separate Meme Vault keep their original local storage.
+
+Use **Stickers → Meme library → Install offline pack** to load a compatible local pack from Files. Pack copies stay on that device and are not uploaded.

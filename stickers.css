@@ -16,3 +16,5 @@
 .studioLinks{display:flex;flex-wrap:wrap;gap:12px;margin:10px 0}.studioLinks a{padding:7px 0}
 
 .stickerTile .atlasTile{display:block;place-self:center;padding:0;background-repeat:no-repeat}
+
+#offlineStickerTools{display:flex;flex-wrap:wrap;gap:6px;align-items:center}#offlinePackState{font-size:11px;color:#d8bee9}
