@@ -4,7 +4,13 @@ const UI=`
 <figure class="animPreview"><div class="animScreen"><canvas aria-label="Animation preview"></canvas></div>
 <div class="animToolbar"><button type="button" data-k="play">Play</button><input data-k="scrub" type="range" min="0" max="3" value="0" step=".01" aria-label="Preview position"><output class="animStamp" data-k="stamp"></output></div></figure>
 <div class="animTools">
-<section class="animGroup"><h3>Source</h3><div class="animToolbar"><button data-k="video">Add video</button><button data-k="remove" hidden>Remove video</button><input data-k="file" type="file" accept="video/*,.mp4,.mov,.m4v,.webm" hidden></div><p class="animSub" data-k="source">Using the layers on your canvas.</p></section>
+<section class="animGroup animTimeline" data-k="timeline" hidden>
+<div class="animTimeHead"><h3>Video timeline</h3><span data-k="cutLength"></span></div>
+<div class="animCutTrack" data-k="track" role="group" aria-label="Kept video segments"></div>
+<div class="animActions"><button data-k="split" data-primary>Split at playhead</button><button data-k="delete">Delete segment</button><button data-k="undo">Undo cut</button></div>
+<p class="animSub" data-k="hint">Drag the preview slider to where you want to cut.</p>
+</section>
+<section class="animGroup"><h3>Source</h3><div class="animToolbar"><button data-k="video">Add video</button><button data-k="remove" hidden>Remove video</button><input data-k="file" type="file" accept="video/*,.mp4,.mov,.m4v,.webm" hidden></div><label class="animOverlay" data-k="overlayLabel" hidden><input type="checkbox" data-k="overlay"> Show canvas layers over video</label><p class="animSub" data-k="source">Using the layers on your canvas.</p></section>
 <section class="animGroup"><h3 data-k="lengthTitle">Timing</h3><div class="animFields">
 <label data-k="durationLabel">Duration<select data-k="duration"><option value="2">2 seconds</option><option value="3" selected>3 seconds</option><option value="4">4 seconds</option><option value="6">6 seconds</option><option value="8">8 seconds</option></select></label>
 <label data-k="startLabel" hidden>In (seconds)<input type="number" data-k="start" min="0" value="0" step=".1" inputmode="decimal"></label>
@@ -13,7 +19,7 @@ const UI=`
 <section class="animGroup"><h3>Layer motion</h3><div data-k="layers" class="animLayers"></div><div class="animToolbar"><button data-k="addText">Add text</button><button data-k="stickers">Add stickers</button></div><p class="animSub">Add and position layers on the canvas. Reopen Animate to preview them.</p></section>
 <section class="animGroup"><h3>Export</h3><div class="animFields"><label>Size<select data-k="size"><option value="360">360 px · compact</option><option value="540" selected>540 px · standard</option><option value="720">720 px · large</option></select></label><label>Frame rate<select data-k="fps"><option value="8">8 fps</option><option value="12" selected>12 fps</option><option value="18">18 fps</option></select></label></div>
 <div class="animActions"><button data-k="gif" data-primary>Make GIF</button><button data-k="mp4">Make MP4</button><button data-k="cancel" hidden>Cancel export</button></div>
-<p class="animSub">GIF is silent. MP4 plays once and can keep your clip’s sound. For the first release, clips are trimmed to 8 seconds or less.</p></section></div></div>
+<p class="animSub">GIF is silent. MP4 plays once and can keep your clip’s sound. For the first release, the finished cut can keep up to 8 seconds of video.</p></section></div></div>
 <div class="animFoot"><progress data-k="progress" max="1" value="0" hidden></progress><p role="status" data-k="status"></p><div class="animActions" data-k="result" hidden><button data-k="save" data-primary>Save file</button><button data-k="share" hidden>Share…</button></div></div>`;
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 const ease=n=>{n=clamp(n,0,1);return n*n*(3-2*n)};
@@ -50,13 +56,32 @@ export function createAnimate({getScene,render,download,title,addText,openSticke
   const states=new Map();
   let key,state,raf=0,playing=false,clock=0,t=0,job=null,output=null,loading=null,previousFocus=null;
   function note(msg='',err=false){el('status').textContent=msg;el('status').dataset.error=err;}
-  function box(){const doc=getScene(),v=state.video;return !doc.layers.length&&v?{...doc,width:v.videoWidth,height:v.videoHeight}:doc;}
-  const seconds=()=>state.video?state.end-state.start:state.seconds;
+  function box(){const doc=getScene(),v=state.video;return v&&(!state.overlay||!doc.layers.length)?{...doc,width:v.videoWidth,height:v.videoHeight,layers:[],frame:null}:doc;}
+  const minPart=.1,maxParts=24;
+  const length=({inAt,outAt})=>outAt-inAt;
+  const seconds=()=>state.video?state.segments.reduce((sum,seg)=>sum+length(seg),0):state.seconds;
+  const offset=index=>state.segments.slice(0,index).reduce((sum,seg)=>sum+length(seg),0);
+  function segmentAt(at){
+    let before=0;
+    for(let i=0;i<state.segments.length;i++){
+      const seg=state.segments[i],d=length(seg);
+      if(at<before+d||i===state.segments.length-1)
+        return {i,seg,before,source:seg.inAt+clamp(at-before,0,Math.max(0,d-.005))};
+      before+=d;
+    }
+  }
+  const atPlayhead=()=>segmentAt(clamp(timeFor(t),0,seconds()));
+  const stampTime=n=>n.toFixed(2)+'s';
+  function canSplit(){
+    if(!state.video||state.segments.length>=maxParts)return false;
+    const spot=atPlayhead();
+    return spot.source-spot.seg.inAt>=minPart-1e-8&&spot.seg.outAt-spot.source>=minPart-1e-8;
+  }
   function timeFor(u){const d=seconds();return state.loop==='bounce'?(u>d?2*d-u:u):u;}
   const duration=()=>seconds()*(state.loop==='bounce'?2:1);
   function dimensions(max){const {width,height}=box();return [even(width*max/Math.max(width,height)),even(height*max/Math.max(width,height))];}
-  function paint(cv,g,u,video=state.video){
-    const base=box(),at=clamp(timeFor(u),0,seconds());
+  function paint(cv,g,u,video=state.video,forward=false){
+    const base=box(),at=clamp(forward?u:timeFor(u),0,seconds());
     const layers=base.layers.map(l=>timed(l,state.fx.get(l.id),at,seconds()));
     render(cv,g,{...base,layers},(g,c)=>{
       g.fillStyle='#101116';g.fillRect(0,0,c.width,c.height);
@@ -72,9 +97,16 @@ export function createAnimate({getScene,render,download,title,addText,openSticke
     const has=!!state.video, d=duration();let [w,h]=dimensions(640);
     if(view.width!==w||view.height!==h){view.width=w;view.height=h;}
     el('durationLabel').hidden=has;el('startLabel').hidden=!has;el('endLabel').hidden=!has;el('remove').hidden=!has;
-    el('source').textContent=has?state.name+' · Canvas layers appear on top. The clip is not saved with the still project.':'Using the layers on your canvas.';
-    el('lengthTitle').textContent=has?'Trim clip':'Timing';el('duration').value=state.seconds;el('loop').value=state.loop;
-    if(has){el('start').max=state.video.duration;el('end').max=state.video.duration;el('start').value=state.start.toFixed(2);el('end').value=state.end.toFixed(2);}
+    el('overlayLabel').hidden=!has||!getScene().layers.length;el('overlay').checked=!!state.overlay;
+    el('source').textContent=has?state.name+' · Your original video is unchanged.':'Using the layers on your canvas.';
+    el('lengthTitle').textContent=has?'Trim selected segment':'Timing';el('duration').value=state.seconds;el('loop').value=state.loop;
+    el('timeline').hidden=!has;
+    if(has){
+      const seg=state.segments[state.selected];
+      el('start').max=state.video.duration;el('end').max=state.video.duration;
+      el('start').value=seg.inAt.toFixed(2);el('end').value=seg.outAt.toFixed(2);
+      timeline();
+    }
     el('scrub').max=d;t=clamp(t,0,d);frame();actions();
   }
   function actions(){
@@ -82,8 +114,50 @@ export function createAnimate({getScene,render,download,title,addText,openSticke
     el('play').disabled=!ok||!!job;el('gif').disabled=!ok||!!job;
     el('mp4').disabled=!ok||!!job||!mp4Type();el('mp4').title=mp4Type()?'Make an MP4':'This browser does not support MP4 recording.';
     el('cancel').hidden=!job;
-    for(const k of ['loop','video','remove','start','end','duration','size','fps','scrub','addText','stickers'])el(k).disabled=!!job;
+    for(const k of ['loop','video','remove','start','end','duration','size','fps','scrub','addText','stickers','overlay'])el(k).disabled=!!job;
     for(const x of el('layers').querySelectorAll('select'))x.disabled=!!job;
+    cutActions();
+  }
+  function cutActions(){
+    if(!state?.video)return;
+    el('split').disabled=!!job||!canSplit();el('delete').disabled=!!job||state.segments.length<2;el('undo').disabled=!!job||!state.undo.length;
+    for(const b of el('track').querySelectorAll('button'))b.disabled=!!job;
+  }
+  function timeline(){
+    const track=el('track'),focused=track.contains(document.activeElement);
+    track.replaceChildren();
+    el('cutLength').textContent=stampTime(seconds())+' kept';
+    const label=(seg,i)=>'Segment '+(i+1)+', source '+stampTime(seg.inAt)+' to '+stampTime(seg.outAt);
+    for(const [i,seg] of state.segments.entries()){
+      const b=document.createElement('button');b.type='button';b.dataset.segment=i;b.setAttribute('aria-label',label(seg,i));b.setAttribute('aria-pressed',i===state.selected);
+      const title=document.createElement('strong'),sub=document.createElement('span');
+      title.textContent=String(i+1).padStart(2,'0');sub.textContent=stampTime(length(seg));b.append(title,sub);
+      b.onclick=()=>{stop();state.selected=i;t=offset(i);refresh();scrub();};
+      track.append(b);
+    }
+    if(focused)track.children[state.selected]?.focus({preventScroll:true});
+    el('hint').textContent='Selected '+label(state.segments[state.selected],state.selected).toLowerCase()+'. Move the playhead to split.';
+  }
+  function checkpointCut(){
+    if(state.undo.length>=40)state.undo.shift();
+    state.undo.push({segments:state.segments.map(s=>({...s})),selected:state.selected,t:clamp(timeFor(t),0,seconds())});
+  }
+  function commitCut(msg){clearResult();refresh();scrub();note(msg);}
+  function splitCut(){
+    stop();if(!canSplit())return;
+    const {i,seg,source,before}=atPlayhead();
+    checkpointCut();state.segments.splice(i,1,{...seg,outAt:source},{...seg,inAt:source});state.selected=i+1;t=before+source-seg.inAt;
+    commitCut('Segment split. Tap a piece to select it.');
+  }
+  function deleteCut(){
+    stop();if(state.segments.length<2)return;
+    checkpointCut();const cut=state.selected;t=offset(cut);state.segments.splice(cut,1);state.selected=Math.min(cut,state.segments.length-1);
+    commitCut('Segment removed. The remaining clips are joined.');
+  }
+  function undoCut(){
+    const snap=state.undo.pop();if(!snap)return;
+    stop();state.segments=snap.segments;state.selected=snap.selected;t=snap.t;commitCut('Last timeline edit undone.');
+
   }
   function rows(){
     const parent=el('layers');parent.replaceChildren();
@@ -102,25 +176,34 @@ export function createAnimate({getScene,render,download,title,addText,openSticke
   function stop(){playing=false;cancelAnimationFrame(raf);state?.video?.pause();el('play').textContent='Play';}
   function scrub(){
     if(state.video){
-      const v=state.video,target=state.start+timeFor(t);
-      if(Math.abs(v.currentTime-target)>.035)v.currentTime=clamp(target,0,v.duration-.005);
+      const v=state.video,target=atPlayhead().source;
+      if(Math.abs(v.currentTime-target)>.008)v.currentTime=clamp(target,0,v.duration-.005);
     }
-    frame();
+    frame();cutActions();
   }
   function play(){
     if(playing){stop();return;}
     if(t>=duration()-.02)t=0;playing=true;el('play').textContent='Pause';clock=performance.now()-t*1000;
-    if(state.video&&state.loop!=='bounce'){state.video.currentTime=state.start+t;state.video.play().catch(()=>{});}
+    let clip=-1;
+    const syncVideo=()=>{
+      if(!state.video)return;
+      const v=state.video,spot=atPlayhead();
+      if(state.loop==='bounce'&&t>seconds()){v.pause();if(!v.seeking)scrub();return;}
+      if(clip!==spot.i||Math.abs(v.currentTime-spot.source)>.18){
+        clip=spot.i;v.currentTime=spot.source;
+      }
+      if(v.paused)v.play().catch(()=>{});
+    };
+    syncVideo();
     const advance=now=>{
       if(!playing)return;
       t=(now-clock)/1000;
       if(t>=duration()){
         if(state.loop==='once'){t=duration();scrub();stop();return;}
-        t=0;clock=now;if(state.video&&state.loop!=='bounce'){state.video.currentTime=state.start;state.video.play().catch(()=>{});}
+        t=0;clock=now;clip=-1;
       }
-      if(state.video&&state.loop==='bounce'){state.video.pause();if(!state.video.seeking)scrub();else frame();}
-      else frame();
-      raf=requestAnimationFrame(advance);
+      syncVideo();if(!state.video?.seeking)frame();else stamp();
+      cutActions();raf=requestAnimationFrame(advance);
     };raf=requestAnimationFrame(advance);
   }
   function disposeVideo(s){
@@ -136,18 +219,29 @@ export function createAnimate({getScene,render,download,title,addText,openSticke
     try{
       note('Opening clip…');const p=eventWait(v,'loadeddata',ctl.signal,12000);v.src=url;await p;
       if(!(v.videoWidth&&v.videoHeight&&Number.isFinite(v.duration)&&v.duration>.1))throw Error('Choose a playable clip longer than a tenth of a second.');
-      disposeVideo(state);Object.assign(state,{video:v,url,name:file.name,start:0,end:Math.min(3,v.duration)});t=0;
+      disposeVideo(state);Object.assign(state,{video:v,url,name:file.name,segments:[{inAt:0,outAt:Math.min(3,v.duration)}],selected:0,undo:[],overlay:!getScene().layers.some(l=>!l.hidden&&!l.text&&!l.shape)});t=0;
       v.addEventListener('seeked',()=>{if(dialog.open&&!job&&state.video===v)frame();});refresh();note('Clip ready. Set the in and out points.');
     }catch(e){v.removeAttribute('src');v.load();URL.revokeObjectURL(url);if(e.name!=='AbortError')note(e.message,true);}
     finally{if(loading===ctl)loading=null;}
   }
   function trim(key){
-    stop();clearResult();
+    stop();
     const v=state.video;if(!v)return;
+    const index=state.selected,seg=state.segments[index],remaining=8-(seconds()-length(seg));
+    const left=state.segments[index-1]?.outAt??0,right=state.segments[index+1]?.inAt??v.duration;
+    const entered=Number(el(key).value);if(!Number.isFinite(entered)){refresh();return;}
+    const next={...seg};
     if(key==='start'){
-      state.start=clamp(Number(el('start').value)||0,0,v.duration-.1);state.end=clamp(state.end,state.start+.1,Math.min(v.duration,state.start+8));
-    }else state.end=clamp(Number(el('end').value)||state.start+.1,state.start+.1,Math.min(v.duration,state.start+8));
-    t=key==='end'?seconds():0;refresh();scrub();
+      // An uncut clip can jump to any source time while retaining its maximum length.
+      if(state.segments.length===1&&entered>=seg.outAt){
+        next.inAt=clamp(entered,0,v.duration-minPart);
+        next.outAt=Math.min(v.duration,next.inAt+Math.min(remaining,length(seg)));
+      }else next.inAt=clamp(entered,Math.max(left,seg.outAt-remaining),seg.outAt-minPart);
+    }else next.outAt=clamp(entered,seg.inAt+minPart,Math.min(right,seg.inAt+remaining));
+    if(next.inAt===seg.inAt&&next.outAt===seg.outAt){refresh();return;}
+    checkpointCut();state.segments[index]=next;
+    t=offset(index)+(key==='end'?Math.max(0,length(next)-.012):0);
+    commitCut('Segment trimmed.');
   }
   function rpc(worker,signal){
     return (m,transfer=[])=>new Promise((res,rej)=>{
@@ -168,7 +262,7 @@ export function createAnimate({getScene,render,download,title,addText,openSticke
       for(let i=0;i<count;i++){
         if(signal.aborted)throw abort();
         const u=Math.min(duration()-.005,i/fps);
-        if(v)await seek(v,state.start+timeFor(u),signal);
+        if(v)await seek(v,segmentAt(timeFor(u)).source,signal);
         paint(cv,g,u);
         const pixels=g.getImageData(0,0,cv.width,cv.height).data.buffer,delay=(Math.round((i+1)*100/fps)-Math.round(i*100/fps))*10;
         await call({type:'frame',pixels,width:cv.width,height:cv.height,delay,repeat:state.loop==='once'?-1:0},[pixels]);el('progress').value=(i+1)/count;
@@ -186,10 +280,10 @@ export function createAnimate({getScene,render,download,title,addText,openSticke
     // Use a separate video element so the preview stays muted and is reusable for later exports.
     const v=state.video?document.createElement('video'):null;
     const Audio=window.AudioContext||window.webkitAudioContext;
-    let ac,source,dest,stream,rec,tick=0,timer=0;let onAbort;
+    let ac,source,dest,gate,stream,rec,tick=0,timer=0;let onAbort;
     try{
       // Resume Web Audio before the first awaited media operation (iPhone user gesture).
-      if(v){if(!Audio)throw Error('This browser cannot preserve video audio. Try GIF or open in Safari.');ac=new Audio();const resuming=ac.resume();resuming.catch(()=>{});v.playsInline=true;v.preload='auto';v.volume=1;source=ac.createMediaElementSource(v);dest=ac.createMediaStreamDestination();source.connect(dest);const p=eventWait(v,'loadeddata',signal);v.src=state.url;await Promise.all([p,resuming]);await seek(v,state.start,signal);}
+      if(v){if(!Audio)throw Error('This browser cannot preserve video audio. Try GIF or open in Safari.');ac=new Audio();const resuming=ac.resume();resuming.catch(()=>{});v.playsInline=true;v.preload='auto';v.volume=1;source=ac.createMediaElementSource(v);dest=ac.createMediaStreamDestination();gate=ac.createGain();source.connect(gate);gate.connect(dest);const p=eventWait(v,'loadeddata',signal);v.src=state.url;await Promise.all([p,resuming]);await seek(v,state.segments[0].inAt,signal);}
       if(signal.aborted)throw abort();
       paint(cv,g,0,v);stream=cv.captureStream(fps);if(dest)for(const track of dest.stream.getAudioTracks())stream.addTrack(track);
       // A standard MP4 is one playback. Bounce remains available in GIF.
@@ -201,19 +295,43 @@ export function createAnimate({getScene,render,download,title,addText,openSticke
         rec.onerror=e=>reject(e.error||Error('MP4 recording failed.'));
       });stopped.catch(()=>{});
       if(signal.aborted)throw abort();
-      rec.start();
-      if(v)await v.play();
-      const started=performance.now();
-      await new Promise((resolve,reject)=>{
-        onAbort=()=>reject(abort());signal.addEventListener('abort',onAbort,{once:true});
-        const animate=now=>{
-          const at=v?Math.max(0,v.currentTime-state.start):(now-started)/1000;
-          paint(cv,g,Math.min(d,at),v);el('progress').value=Math.min(1,at/d);
-          if(at>=d||v?.ended)resolve();else tick=requestAnimationFrame(animate);
-        };
-        tick=requestAnimationFrame(animate);timer=setTimeout(()=>reject(Error('Video recording timed out. Keep Composer visible during export.')),Math.ceil(d*1000)+5000);
-      });
-      if(v)v.pause();rec.stop();
+      async function recordPart(seg,base){
+        const span=seg?length(seg):d;
+        if(v){
+          await seek(v,seg.inAt,signal);
+          paint(cv,g,base,v,true);
+        }
+        if(signal.aborted)throw abort();
+        if(rec.state==='inactive')rec.start();
+        else if(rec.state==='paused')rec.resume();
+        if(v){gate.gain.value=1;await v.play();}
+        const started=performance.now();
+        try{
+          await new Promise((resolve,reject)=>{
+            onAbort=()=>reject(abort());
+            signal.addEventListener('abort',onAbort,{once:true});if(signal.aborted){onAbort();return;}
+            const animate=now=>{
+              try{
+                const at=v?Math.max(0,v.currentTime-seg.inAt):(now-started)/1000;
+                const used=base+Math.min(span,at);
+                if(at<span&&!v?.ended)paint(cv,g,used,v,true);
+                el('progress').value=Math.min(1,used/d);
+                if(at>=span||v?.ended)resolve();else tick=requestAnimationFrame(animate);
+              }catch(e){reject(e);}
+            };
+            tick=requestAnimationFrame(animate);timer=setTimeout(()=>reject(Error('Video recording timed out. Keep Composer visible during export.')),span*1000+5000);
+          });
+        }finally{clearTimeout(timer);cancelAnimationFrame(tick);signal.removeEventListener('abort',onAbort);}
+        if(v){gate.gain.value=0;v.pause();}
+      }
+      if(v){
+        let base=0;
+        for(const [i,seg] of state.segments.entries()){
+          if(i>0)rec.pause();
+          await recordPart(seg,base);base+=length(seg);
+        }
+      }else await recordPart(null,0);
+      rec.stop();
       const b=await stopped;
       const sig=await b.slice(4,8).text();
       if(b.size<200||sig!=='ftyp')throw Error('This browser did not produce an MP4. Try GIF instead.');
@@ -243,6 +361,8 @@ export function createAnimate({getScene,render,download,title,addText,openSticke
   el('play').onclick=play;el('scrub').oninput=()=>{stop();t=Number(el('scrub').value);scrub();};
   el('video').onclick=()=>el('file').click();el('file').onchange=()=>{const file=el('file').files[0];el('file').value='';importVideo(file);};
   el('remove').onclick=()=>{stop();loading?.abort();disposeVideo(state);t=0;clearResult();refresh();};
+  el('overlay').onchange=()=>{stop();state.overlay=el('overlay').checked;clearResult();refresh();scrub();};
+  el('split').onclick=splitCut;el('delete').onclick=deleteCut;el('undo').onclick=undoCut;
   el('start').onchange=()=>trim('start');el('end').onchange=()=>trim('end');
   el('loop').onchange=()=>{stop();state.loop=el('loop').value;t=0;clearResult();refresh();scrub();};
   el('duration').onchange=()=>{stop();state.seconds=Number(el('duration').value);t=0;clearResult();refresh();};
@@ -251,8 +371,8 @@ export function createAnimate({getScene,render,download,title,addText,openSticke
   el('save').onclick=()=>{if(output)download(output,output.name);};
   el('share').onclick=async()=>{if(!output)return;try{await navigator.share({files:[output]});}catch(e){if(e.name!=='AbortError')note('Sharing failed. Use Save file instead.',true);}};
   function close(restore=true){if(job){note('Cancel export before closing.',true);return false;}stop();loading?.abort();dialog.close();if(restore)previousFocus?.focus();return true;}
-  el('close').onclick=()=>close();el('addText').onclick=()=>{if(close(false))addText();};
-  el('stickers').onclick=()=>{if(close(false))openStickers();};dialog.addEventListener('cancel',e=>{e.preventDefault();close();});
+  el('close').onclick=()=>close();el('addText').onclick=()=>{if(close(false)){if(state.video)state.overlay=true;addText();}};
+  el('stickers').onclick=()=>{if(close(false)){if(state.video)state.overlay=true;openStickers();}};dialog.addEventListener('cancel',e=>{e.preventDefault();close();});
   return {open(){
     const id=getScene().id;
     if(id!==key){disposeVideo(state);key=id;}

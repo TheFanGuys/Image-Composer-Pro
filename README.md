@@ -20,7 +20,10 @@ Use **Stickers → Meme library → Install offline pack** to load a compatible 
 ### Animate
 
 Open **Animate** in the editor dock. Use the canvas as-is or add a local video
-and set its in/out points (up to 8 seconds; source file up to 150 MB). Canvas
+and set its in/out points (up to 8 seconds kept; source file up to 150 MB).
+Scrub to any point in the kept video and tap **Split at playhead**. Tap a
+segment to select it, then **Delete segment** to ripple-close the gap.
+**Undo cut** restores the previous timeline. The source file is never edited. Canvas
 layers remain editable in the main workspace and appear over the clip.
 Set a different motion for each layer or leave it still. Use Play or drag the
 preview slider, then Make GIF or Make MP4 and Save file. GIF exports are silent,
