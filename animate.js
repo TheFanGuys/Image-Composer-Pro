@@ -1,5 +1,5 @@
 const UI=`
-<header class="animHead"><div><small>COMPOSER PRO / MOTION</small><h2 id="animTitle">Animate</h2></div><button data-k="close" aria-label="Close Animate">Done</button></header>
+<header class="animHead"><div><small>COMPOSER PRO / MOTION · IMPORT 4</small><h2 id="animTitle">Animate</h2></div><button data-k="close" aria-label="Close Animate">Done</button></header>
 <div class="animContent">
 <figure class="animPreview"><div class="animScreen"><canvas aria-label="Animation preview"></canvas></div>
 <div class="animToolbar"><button type="button" data-k="play">Play</button><input data-k="scrub" type="range" min="0" max="3" value="0" step=".01" aria-label="Preview position"><output class="animStamp" data-k="stamp"></output></div></figure>
@@ -10,7 +10,7 @@ const UI=`
 <div class="animActions"><button data-k="split" data-primary>Split at playhead</button><button data-k="delete">Delete segment</button><button data-k="undo">Undo cut</button></div>
 <p class="animSub" data-k="hint">Drag the preview slider to where you want to cut.</p>
 </section>
-<section class="animGroup"><h3>Source</h3><div class="animToolbar"><button data-k="video">Add video</button><button data-k="remove" hidden>Remove video</button><input data-k="file" type="file" accept="video/*,.mp4,.mov,.m4v,.webm" hidden></div><label class="animOverlay" data-k="overlayLabel" hidden><input type="checkbox" data-k="overlay"> Show canvas layers over video</label><p class="animSub" data-k="source">Using the layers on your canvas.</p></section>
+<section class="animGroup"><h3>Source</h3><div class="animToolbar"><button data-k="video">Add video</button><button data-k="demo">Try sample video</button><button data-k="remove" hidden>Remove video</button><input data-k="file" type="file" accept="video/*,.mp4,.mov,.m4v,.webm" hidden></div><label class="animOverlay" data-k="overlayLabel" hidden><input type="checkbox" data-k="overlay"> Show canvas layers over video</label><button type="button" data-k="unlock" hidden>Tap to open video</button><p class="animSub" data-k="importStatus" role="status"></p><p class="animSub" data-k="source">Using the layers on your canvas.</p></section>
 <section class="animGroup"><h3 data-k="lengthTitle">Timing</h3><div class="animFields">
 <label data-k="durationLabel">Duration<select data-k="duration"><option value="2">2 seconds</option><option value="3" selected>3 seconds</option><option value="4">4 seconds</option><option value="6">6 seconds</option><option value="8">8 seconds</option></select></label>
 <label data-k="startLabel" hidden>In (seconds)<input type="number" data-k="start" min="0" value="0" step=".1" inputmode="decimal"></label>
@@ -50,10 +50,10 @@ function untilVideo(video,ready,signal,ms,message){
     if(signal?.aborted)stop();else check();
   });
 }
-function attachVideo(){
+function attachVideo(parent=document.body){
   const v=document.createElement('video');
   v.className='animDecoder';v.playsInline=true;v.setAttribute('aria-hidden','true');v.preload='metadata';
-  document.body.append(v);
+  parent.append(v);
   return v;
 }
 function releaseVideo(v){v.pause();v.removeAttribute('src');v.load();v.remove();}
@@ -91,6 +91,7 @@ export function createAnimate({getScene,render,download,title,addText,openSticke
   const dialog=document.createElement('dialog');dialog.className='animateDialog';dialog.setAttribute('aria-labelledby','animTitle');dialog.innerHTML=UI;document.body.append(dialog);
   const el=k=>dialog.querySelector('[data-k="'+k+'"]'), view=dialog.querySelector('canvas'), ctx=view.getContext('2d');
   const states=new Map();
+  let pendingVideo=null;
   let key,state,raf=0,playing=false,clock=0,t=0,job=null,output=null,loading=null,previousFocus=null;
   function note(msg='',err=false){el('status').textContent=msg;el('status').dataset.error=err;}
   function box(){const doc=getScene(),v=state.video;return v&&(!state.overlay||!doc.layers.length)?{...doc,width:v.videoWidth,height:v.videoHeight,layers:[],frame:null}:doc;}
@@ -151,7 +152,7 @@ export function createAnimate({getScene,render,download,title,addText,openSticke
     el('play').disabled=!ok||!!job;el('gif').disabled=!ok||!!job;
     el('mp4').disabled=!ok||!!job||!mp4Type();el('mp4').title=mp4Type()?'Make an MP4':'This browser does not support MP4 recording.';
     el('cancel').hidden=!job;
-    for(const k of ['loop','video','remove','start','end','duration','size','fps','scrub','addText','stickers','overlay'])el(k).disabled=!!job;
+    for(const k of ['loop','video','demo','remove','start','end','duration','size','fps','scrub','addText','stickers','overlay'])el(k).disabled=!!job;
     for(const x of el('layers').querySelectorAll('select'))x.disabled=!!job;
     cutActions();
   }
@@ -247,22 +248,46 @@ export function createAnimate({getScene,render,download,title,addText,openSticke
     if(!s?.video)return;
     releaseVideo(s.video);URL.revokeObjectURL(s.url);s.video=null;s.url=null;
   }
+  function dropPending(){
+    const p=pendingVideo;if(!p)return;
+    pendingVideo=null;p.ctl.abort();releaseVideo(p.v);URL.revokeObjectURL(p.url);
+    el('unlock').hidden=true;
+  }
   async function importVideo(file){
     if(!file)return;
-    stop();clearResult();
-    if(file.size>maxSource){note('The source limit is 1 GB. Save a smaller or lower-resolution copy and try again.',true);return;}
-    loading?.abort();const ctl=new AbortController();loading=ctl;
-    const v=attachVideo();v.muted=true;const url=URL.createObjectURL(file);
+    stop();clearResult();dropPending();el('importStatus').textContent='';
+    if(!file.size||file.size>maxSource){
+      el('importStatus').textContent=file.size?'This video exceeds 1 GB.':'The selected copy is empty. Save the video to Files and select that copy.';return;
+    }
+    const ctl=new AbortController();loading=ctl;
+    // Keep the source player inside the active dialog, not behind its modal overlay.
+    const v=attachVideo(dialog.querySelector('.animScreen'));v.muted=true;v.defaultMuted=true;
+    v.setAttribute('playsinline','');v.setAttribute('webkit-playsinline','');
+    const url=URL.createObjectURL(file), pending={v,url,ctl};pendingVideo=pending;
+    const detail=(file.name.split('.').pop()||'video').toUpperCase()+' · '+(file.size/1e6).toFixed(1)+' MB';
     try{
-      note('Reading video details…');await loadVideo(v,url,ctl.signal);
-      if(!(v.videoWidth&&v.videoHeight&&Number.isFinite(v.duration)&&v.duration>.1))throw Error('Choose a playable clip longer than a tenth of a second.');
+      el('unlock').hidden=false;
+      el('importStatus').textContent='Opening '+detail+'… If it stalls, tap “Tap to open video”.';
+      v.preload='auto';v.src=url;v.load();
+      // Call play from the picker callback when the browser still gives us activation.
+      v.play()?.catch(()=>{});
+      await untilVideo(v,()=>v.readyState>=2&&v.videoWidth>0&&Number.isFinite(v.duration),
+        ctl.signal,45000,'No frame opened. Try the sample video below the preview; if it works, save your clip to Files and pick it there.');
+      if(pendingVideo!==pending||!dialog.open)return;
+      v.pause();pendingVideo=null;el('unlock').hidden=true;
+      if(v.duration<=.1)throw Error('Choose a playable clip longer than a tenth of a second.');
       disposeVideo(state);Object.assign(state,{video:v,url,name:file.name,segments:[{inAt:0,outAt:Math.min(maxClip,v.duration)}],selected:0,undo:[],overlay:!getScene().layers.some(l=>!l.hidden&&!l.text&&!l.shape)});t=0;
       for(const event of ['loadeddata','seeked','pause'])v.addEventListener(event,()=>{if(dialog.open&&!job&&state.video===v)frame();});
-      refresh();note(v.duration>maxClip?'Clip ready. The first 60 seconds are selected. Change In to jump to a later part.':'Clip ready. Play or drag the slider to start editing.');
-      // Do not make import success depend on an autoplay or first-frame event.
-      v.preload='auto';v.play().then(()=>{if(state.video===v&&!playing)v.pause();},()=>{});
-    }catch(e){releaseVideo(v);URL.revokeObjectURL(url);if(e.name!=='AbortError')note(e.message,true);}
-    finally{if(loading===ctl)loading=null;}
+      refresh();scrub();el('importStatus').textContent='Clip ready · '+detail;
+      if(v.duration>maxClip)note('The first 60 seconds are selected. Change In to jump to a later part.');
+    }catch(e){
+      if(pendingVideo===pending){dropPending();}
+      else if(state.video!==v&&v.isConnected){releaseVideo(v);URL.revokeObjectURL(url);}
+      if(e.name!=='AbortError'){
+        el('importStatus').textContent=e.message+' ['+detail+' / Import 4]';
+        note('Video did not open. See Source for details.',true);
+      }
+    }finally{if(loading===ctl)loading=null;}
   }
   function trim(key){
     stop();
@@ -411,8 +436,14 @@ export function createAnimate({getScene,render,download,title,addText,openSticke
     finally{cv.width=cv.height=2;job=null;el('progress').hidden=true;actions();if(dialog.open)scrub();}
   }
   el('play').onclick=play;el('scrub').oninput=()=>{stop();t=Number(el('scrub').value);scrub();};
+  el('unlock').onclick=()=>{if(pendingVideo){pendingVideo.v.play()?.catch(()=>{el('importStatus').textContent='Playback was blocked. Try the sample, or select a locally saved copy from Files.';});}};
+  el('demo').onclick=async()=>{try{
+    el('importStatus').textContent='Opening sample…';
+    const b=await (await fetch('./animate-sample.mp4')).blob();
+    if(dialog.open)await importVideo(new File([b],'Composer sample.mp4',{type:'video/mp4'}));
+  }catch{el('importStatus').textContent='Sample unavailable. Reconnect and try again.';}};
   el('video').onclick=()=>el('file').click();el('file').onchange=()=>{const file=el('file').files[0];el('file').value='';importVideo(file);};
-  el('remove').onclick=()=>{stop();loading?.abort();disposeVideo(state);t=0;clearResult();refresh();};
+  el('remove').onclick=()=>{stop();loading?.abort();dropPending();el('importStatus').textContent='';disposeVideo(state);t=0;clearResult();refresh();};
   el('overlay').onchange=()=>{stop();state.overlay=el('overlay').checked;clearResult();refresh();scrub();};
   el('split').onclick=splitCut;el('delete').onclick=deleteCut;el('undo').onclick=undoCut;
   el('start').onchange=()=>trim('start');el('end').onchange=()=>trim('end');
@@ -422,13 +453,13 @@ export function createAnimate({getScene,render,download,title,addText,openSticke
   el('gif').onclick=()=>produce('gif');el('mp4').onclick=()=>produce('mp4');el('cancel').onclick=()=>job?.abort();
   el('save').onclick=()=>{if(output)download(output,output.name);};
   el('share').onclick=async()=>{if(!output)return;try{await navigator.share({files:[output]});}catch(e){if(e.name!=='AbortError')note('Sharing failed. Use Save file instead.',true);}};
-  function close(restore=true){if(job){note('Cancel export before closing.',true);return false;}stop();loading?.abort();dialog.close();if(restore)previousFocus?.focus();return true;}
+  function close(restore=true){if(job){note('Cancel export before closing.',true);return false;}stop();loading?.abort();dropPending();dialog.close();if(restore)previousFocus?.focus();return true;}
   el('close').onclick=()=>close();el('addText').onclick=()=>{if(close(false)){if(state.video)state.overlay=true;addText();}};
   el('stickers').onclick=()=>{if(close(false)){if(state.video)state.overlay=true;openStickers();}};dialog.addEventListener('cancel',e=>{e.preventDefault();close();});
   return {open(){
     const id=getScene().id;
     if(id!==key){disposeVideo(state);key=id;}
     if(!states.has(id)){if(states.size>=12)states.delete(states.keys().next().value);states.set(id,{fx:new Map(),seconds:3,loop:'repeat',video:null});}
-    state=states.get(id);t=0;clearResult();previousFocus=document.activeElement;dialog.showModal();rows();refresh();scrub();
+    state=states.get(id);t=0;clearResult();el('importStatus').textContent='';previousFocus=document.activeElement;dialog.showModal();rows();refresh();scrub();
   }};
 }

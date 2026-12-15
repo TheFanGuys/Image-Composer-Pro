@@ -33,3 +33,5 @@ are browser-dependent; an unsupported MP4 option does not block GIF.
 The video and animation choices are session-only; a still-project save is
 unchanged. All processing runs on your device. The GIF worker uses vendored
 [gifenc 1.0.3](https://github.com/mattdesl/gifenc); see its license in `vendor/`.
+
+If iPhone pauses opening a clip, use **Tap to open video**. **Try sample video** tests the local decoder without using a private clip.
