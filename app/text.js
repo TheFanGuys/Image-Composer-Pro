@@ -47,6 +47,16 @@ export function validText(raw){
     [t.skewX,t.skewY].every(n=>num(n,-35,35))&&[t.stretchX,t.stretchY].every(n=>num(n,40,250))&&
     num(t.spacing,-10,60)&&num(t.leading,70,220)&&num(t.strokeWidth,0,30)&&['none','box','lines'].includes(t.plate);
 }
+export function cleanTextMotion(v){
+  if(!v||!['still','slam','karaoke','roll','zoom','pan','pop','slide','fade','type'].includes(v.kind))return null;
+  const within=(x,min,max,fallback)=>Number.isFinite(x)?Math.min(max,Math.max(min,x)):fallback;
+  const start=within(v.start,0,59.85,0),span=within(v.span,.15,60-start,1.6);
+  const cues=[];if(Array.isArray(v.cues))for(const c of v.cues.slice(0,400)){
+    if(!Number.isFinite(c)||c<0||c>=span||(cues.length&&c<=cues.at(-1)))break;
+    cues.push(c);
+  }
+  return {kind:v.kind,start,span,cues};
+}
 export function textMatrix(t){
   return [t.stretchX/100,Math.tan(t.skewY*Math.PI/180)*t.stretchX/100,Math.tan(t.skewX*Math.PI/180)*t.stretchY/100,t.stretchY/100];
 }
@@ -91,14 +101,44 @@ function textureTile(type,strength){
   g.putImageData(data,0,0);if(tiles.size>=32)tiles.delete(tiles.keys().next().value);tiles.set(key,cv);return cv;
 }
 // shadowDone runs after the first mark so a drop shadow is only cast once.
-export function paintText(ctx,raw,shadowDone=()=>{}){
+export function paintText(ctx,raw,shadowDone=()=>{},motion){
   const {t,lines,sizes,stride,ascent,descent,left,ink,edge,w,h,pad}=layout(raw);
   ctx.font=textFont(t);ctx.textBaseline='alphabetic';ctx.textAlign='left';
   const place=i=>{const extra=ink-sizes[i].width;return [-w/2+left+(t.align==='right'?extra:t.align==='center'?extra/2:0),-h/2+pad+ascent+i*stride];};
-  const each=draw=>lines.forEach((line,i)=>{
+  const wordRuns=motion?layoutWords(raw,lines,sizes,place,t):null;
+  const current=motion?.kind==='karaoke'?wordRuns.reduce((last,_,i)=>motion.at>=wordTime(motion,i,wordRuns.length)?i:last,-1):-1;
+  const each=(draw,highlight=false)=>{
+    if(wordRuns){
+      wordRuns.forEach(({glyphs,x,y,width},i)=>{
+        const elapsed=motion.at-wordTime(motion,i,wordRuns.length);
+        const step=motion.span/Math.max(1,wordRuns.length);
+        const u=Math.max(0,Math.min(1,elapsed/Math.min(.3,Math.max(.06,step*.83))));
+        const rest=1-u;
+        if(motion.kind!=='karaoke'&&u===0)return;
+        ctx.save();
+        if(motion.kind==='slam'){
+          const q=1+.64*rest*rest-.15*Math.sin(2*Math.PI*u)*rest;
+          ctx.translate(x+width/2,y-t.size*.27);ctx.scale(q,q);
+          ctx.translate(-x-width/2,-y+t.size*.27);
+          ctx.translate(0,-t.size*.58*rest*rest);ctx.globalAlpha*=Math.min(1,u*4);
+        }else if(motion.kind==='roll'&&u<1){
+          const edgeX=x-t.size*.24+(width+t.size*.48)*(1-rest*rest);
+          ctx.beginPath();ctx.rect(x-t.size*.24,y-t.size*1.4,edgeX-x+t.size*.24,t.size*2);ctx.clip();
+          ctx.translate(0,t.size*.35*rest*rest);
+        }else if(motion.kind==='karaoke'&&highlight){
+          if(current===i){ctx.fillStyle='#ffd24c';ctx.strokeStyle='#19130a';ctx.lineWidth=Math.max(2,t.size*.045);ctx.lineJoin='round';glyphs.forEach(([ch,gx])=>ctx.strokeText(ch,gx,y));}
+          else {if(current>=0)ctx.globalAlpha*=i<current?.82:.7;}
+        }
+        glyphs.forEach(([ch,gx])=>draw(ch,gx,y));
+        ctx.restore();
+      });
+      return;
+    }
+    lines.forEach((line,i)=>{
     const [x,y]=place(i),s=sizes[i];
     if(s.chars)s.chars.forEach((ch,n)=>draw(ch,x+s.at[n],y));else draw(line,x,y);
-  });
+    });
+  };
   if(t.plate!=='none'){
     const m=t.size*.16,r=t.size*.1;ctx.fillStyle=t.plateColor;ctx.beginPath();
     if(t.plate==='box')boxPath(ctx,-w/2+left-m*1.4-edge,-h/2+pad-m-edge,ink+m*2.8+2*edge,ascent+descent+(lines.length-1)*stride+2*m+2*edge,r);
@@ -115,12 +155,30 @@ export function paintText(ctx,raw,shadowDone=()=>{}){
     const g=ctx.createLinearGradient(-span*x,-span*y,span*x,span*y);
     g.addColorStop(0,t.color);g.addColorStop(1,t.end);ctx.fillStyle=g;
   }
-  each((s,x,y)=>ctx.fillText(s,x,y));shadowDone();
+  each((s,x,y)=>ctx.fillText(s,x,y),true);shadowDone();
   if(t.texture!=='none'&&t.textureStrength){
     const pattern=ctx.createPattern(textureTile(t.texture,t.textureStrength),'repeat');
     if(pattern){ctx.fillStyle=pattern;each((s,x,y)=>ctx.fillText(s,x,y));}
   }
 }
+const wordCache=new WeakMap();
+function layoutWords(raw,lines,sizes,place,t){
+  const saved=wordCache.get(raw);if(saved?.epoch===epoch)return saved.runs;
+  measure.font=textFont(t);const runs=[];
+  lines.forEach((line,i)=>{
+    const [left,y]=place(i),size=sizes[i];
+    let offset=0;const at=new Map();
+    if(size.chars)size.chars.forEach((ch,n)=>{at.set(offset,{x:size.at[n],n});offset+=ch.length;});
+    for(const m of line.matchAll(/\S+/gu)){
+      const word=m[0],width=measure.measureText(word).width;
+      const entry=at.get(m.index),x=left+(entry?.x??measure.measureText(line.slice(0,m.index)).width);
+      const glyphs=entry?[...word].map((ch,n)=>[ch,left+size.at[entry.n+n]]):[[word,x]];
+      runs.push({glyphs,x,y,width:entry?glyphs.at(-1)[1]-x+measure.measureText(glyphs.at(-1)[0]).width:width});
+    }
+  });
+  wordCache.set(raw,{epoch,runs});return runs;
+}
+function wordTime(m,i,count){return m.cues?.[i]??i*m.span/Math.max(1,count);}
 export function boxPath(c,x,y,w,h,r){
   r=Math.max(0,Math.min(r,w/2,h/2));
   c.moveTo(x+r,y);c.arcTo(x+w,y,x+w,y+h,r);c.arcTo(x+w,y+h,x,y+h,r);c.arcTo(x,y+h,x,y,r);c.arcTo(x,y,x+w,y,r);c.closePath();

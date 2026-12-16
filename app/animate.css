@@ -69,3 +69,18 @@
 .animHead h2{font-size:20px;font-weight:800;letter-spacing:-.01em}.animHead{border:0}.animateDialog{border:0;border-radius:14px}.animateDialog button,.animateDialog select{border-radius:8px;font-size:15px}.animateDialog button{border:0}.animSub,.animFields label,.animFoot p,.animStamp,.animLayer{font-size:14px}.filmRuler span,.filmClipTime{font-size:12px!important}.animLayers{max-height:none}.animScreen{border:0}
 .animFoot{position:sticky;bottom:0;background:var(--panel);padding-top:4px}.animTools .animActions button{flex:1 1 auto}
 @media(max-width:729px){.animateDialog{width:100%;max-width:none;height:100dvh;max-height:none;margin:0;border-radius:0}.animHead{padding-top:max(8px,env(safe-area-inset-top))}.animPreview{position:sticky;top:62px;z-index:2;background:var(--panel);padding-bottom:8px}}
+
+.animTextStudio .animTimeHead{align-items:center;gap:8px;margin-bottom:8px}
+.animTextStudio .animTimeHead h3{margin:0}
+.animTextField{display:grid;gap:4px;font-size:14px;margin-bottom:10px}
+.animTextField select,.animTextField textarea{width:100%;font:inherit;font-size:16px}
+.animTextField textarea{resize:vertical;min-height:62px;max-height:160px;padding:9px;background:var(--raise);color:var(--ink);border:1px solid var(--line);border-radius:8px}
+.animEffects{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.animEffects button[aria-pressed=true]{background:var(--go);color:var(--ongo);font-weight:750}
+.animEffects select{grid-column:1/-1;min-width:0;font-size:16px}
+.animTextStudio .animFields{margin:10px 0}
+.animTextStudio details{padding:8px 0}
+.animTextStudio summary{cursor:pointer;min-height:36px;padding:7px 0}
+.animTextStudio .animActions{margin-top:8px}
+.animPlayText{width:100%;margin-top:8px}
+@media(max-width:729px){.animateDialog:has(.animTextStudio textarea:focus) .animPreview{position:static}}

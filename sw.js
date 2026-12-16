@@ -1,5 +1,5 @@
 // Pages and code: newest copy first, saved copy when offline. Pictures and fonts: saved copy first.
-const prefix='icp-shell-',cacheName=prefix+'table-2';
+const prefix='icp-shell-',cacheName=prefix+'text-motion-1';
 const app=['app.js','app.css','engine.js','text.js','shapes.js','frames.js','tools.js','store.js','cutout.js','cutout-worker.js','edge-mask.js','sticker-originals.js','meme-offline.js','animate.js','animate-worker.js','animate.css','gifenc.js'].map(f=>'./app/'+f);
 const fonts=['archivo-ui','anton-400','bebas-neue-400','oswald-400','oswald-700','archivo-black-400','playfair-display-400','playfair-display-700','permanent-marker-400','bangers-400','pacifico-400','special-elite-400'].map(f=>'./app/fonts/'+f+'.woff2');
 const core=['./','./index.html','./app.webmanifest','./icon.svg',...app,...fonts];
