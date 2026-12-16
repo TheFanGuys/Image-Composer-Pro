@@ -121,7 +121,7 @@ export function render(target,g,doc,underlay){
       g.shadowColor=l.shadow.color+Math.round(l.shadow.strength*2.55).toString(16).padStart(2,'0');
       g.shadowBlur=n;g.shadowOffsetY=l.shadow.glow?0:n*.42;
     }
-    if(l.text){g.transform(...textMatrix(l.text),0,0);paintText(g,l.text,off);}
+    if(l.text){g.transform(...textMatrix(l.text),0,0);paintText(g,l.text,off,l.wordMotion);}
     else if(l.shape)paintShape(g,l.shape,off);
     else{const im=bakePhoto(l),[w,h]=layerSize(l);g.drawImage(im,-w/2,-h/2,w,h);}
     g.restore();

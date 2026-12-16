@@ -21,7 +21,21 @@ const UI=`
 <label data-k="startLabel" hidden>In (seconds)<input type="number" data-k="start" min="0" value="0" step=".1" inputmode="decimal"></label>
 <label data-k="endLabel" hidden>Out (seconds)<input type="number" data-k="end" min=".1" value="3" step=".1" inputmode="decimal"></label>
 <label>Loop<select data-k="loop"><option value="repeat">Repeat</option><option value="bounce">Back and forth</option><option value="once">Play once</option></select></label></div></section>
-<section class="animGroup"><h3>Layer motion</h3><div data-k="layers" class="animLayers"></div><div class="animToolbar"><button data-k="addText">Add text</button><button data-k="stickers">Add stickers</button></div><p class="animSub">Add and position layers on the canvas. Reopen Animate to preview them.</p></section>
+<section class="animGroup animTextStudio"><div class="animTimeHead"><h3>Text animation</h3><button data-k="addText" data-primary>+ Add text</button></div>
+<p class="animSub" data-k="textEmpty">Add a title or caption, then bring the words in one at a time.</p>
+<div data-k="textStudio" hidden>
+<label class="animTextField">Text layer<select data-k="textLayer"></select></label>
+<label class="animTextField">Words<textarea data-k="words" rows="2" maxlength="800" placeholder="Type your headline or caption"></textarea></label>
+<div class="animEffects" data-k="effects" role="group" aria-label="Text effect"></div>
+<p class="animSub" data-k="effectHint"></p>
+<div class="animFields" data-k="wordTiming">
+<label>Start (seconds)<input data-k="wordStart" type="number" min="0" max="60" step=".05" inputmode="decimal"></label>
+<label>Duration (seconds)<input data-k="wordSpan" type="number" min=".15" max="60" step=".05" inputmode="decimal"></label>
+</div>
+<details data-k="cueBox"><summary>Sync each word to speech</summary><p class="animSub">Swipe the filmstrip or drag the preview slider. Mark each word where you hear it, in order. Unmarked words share the remaining time.</p><div class="animActions"><button data-k="mark">Mark first word</button><button data-k="clearCues">Clear marks</button></div><p class="animSub" data-k="cues" role="status"></p></details>
+<button data-k="playText" class="animPlayText">▶ Preview text effect</button>
+</div></section>
+<section class="animGroup"><h3>Other layer motion</h3><div data-k="layers" class="animLayers"></div><button data-k="stickers">Add stickers</button></section>
 <section class="animGroup"><h3>Export</h3><div class="animFields"><label>Size<select data-k="size"><option value="360">360 px, small</option><option value="540" selected>540 px, standard</option><option value="720">720 px, large</option></select></label><label>Frame rate<select data-k="fps"><option value="8">8 fps</option><option value="12" selected>12 fps</option><option value="18">18 fps</option></select></label></div>
 <div class="animActions"><button data-k="gif" data-primary>Make GIF</button><button data-k="mp4">Make MP4</button><button data-k="cancel" hidden>Cancel export</button></div>
 <p class="animSub">MP4 keeps up to 60 seconds with sound where supported. GIF is silent and limited to 20 seconds, including the reverse pass. Source videos can be up to 1 GB.</p></section></div></div>
@@ -81,7 +95,25 @@ async function seek(video,time,signal){
     signal,25000,'This frame did not decode in time. Try MP4 export, or open a locally saved H.264 copy.');
 }
 const opts=[['still','Still'],['zoom','Slow zoom'],['pan','Pan'],['pop','Pop in'],['slide','Slide up'],['fade','Fade in']];
+const wordEffects={
+  slam:['Headline slam','Punchy words drop in and settle one by one.'],
+  karaoke:['Karaoke highlight','Keep the caption on screen and light up the word being spoken.'],
+  roll:['Rolling reveal','Each word rolls up and wipes into place.']
+};
 function timed(l,e,t,d){
+  if(l.text&&wordEffects[e?.kind]){
+    const start=clamp(e.start,0,Math.max(0,d-.15)),span=clamp(e.span,.15,Math.max(.15,d-start));
+    const at=t-start;
+    const cues=(e.cues||[]).filter(c=>c>=0&&c<span);
+    const count=(l.text.value.match(/\S+/gu)||[]).length;
+    const points=cues.length?Array.from({length:count},(_,i)=>{
+      if(i<cues.length)return cues[i];
+      const last=cues.at(-1);
+      return last+(i-cues.length+1)*(span-last)/(count-cues.length+1);
+    }):null;
+    return {...l,wordMotion:{kind:e.kind,at,span,cues:points},hidden:at<0&&e.kind!=='karaoke'};
+  }
+  if(typeof e==='object')e=e.kind;
   if(!e||e==='still')return l;
   const v={...l},end=ease(t/d),entry=ease(t/Math.min(.66,d*.44));
   if(e==='zoom')v.scale*=1+.17*end;
@@ -92,7 +124,7 @@ function timed(l,e,t,d){
   if(e==='type'&&l.text){const chars=Array.from(l.text.value);v.text={...l.text,value:chars.slice(0,Math.ceil(chars.length*clamp(t/Math.min(1.6,d*.67),0,1))).join('')};}
   return v;
 }
-export function createAnimate({getScene,render,paintBackground,download,title,addText,openStickers,canShare}){
+export function createAnimate({getScene,render,paintBackground,download,title,addText,editText,setTextMotion,finishText,openStickers,canShare}){
   const dialog=document.createElement('dialog');dialog.className='animateDialog';dialog.setAttribute('aria-labelledby','animTitle');dialog.innerHTML=UI;document.body.append(dialog);
   const el=k=>dialog.querySelector('[data-k="'+k+'"]'), view=dialog.querySelector('canvas'), ctx=view.getContext('2d');
   const states=new Map();
@@ -128,7 +160,7 @@ export function createAnimate({getScene,render,paintBackground,download,title,ad
   function dimensions(max){const {width,height}=box();return [even(width*max/Math.max(width,height)),even(height*max/Math.max(width,height))];}
   function paint(cv,g,u,video=state.video,forward=false){
     const base=box(),at=clamp(forward?u:timeFor(u),0,seconds());
-    const layers=base.layers.map(l=>timed(l,state.fx.get(l.id),at,seconds()));
+    const layers=base.layers.map(l=>timed(l,l.text?l.textMotion:state.fx.get(l.id),at,seconds()));
     render(cv,g,{...base,layers},(g,c)=>{
       g.fillStyle=video?'#101116':'#ffffff';g.fillRect(0,0,c.width,c.height);if(!video)paintBackground(g,c.width,c.height,base.bg);
       if(video?.readyState>=2){
@@ -169,7 +201,8 @@ export function createAnimate({getScene,render,paintBackground,download,title,ad
     el('mp4').disabled=!ok||!!job||!mp4Type();el('mp4').title=mp4Type()?'Make an MP4':'This browser does not support MP4 recording.';
     el('cancel').hidden=!job;
     for(const k of ['loop','video','demo','remove','start','end','duration','size','fps','scrub','addText','stickers','overlay'])el(k).disabled=!!job;
-    for(const x of el('layers').querySelectorAll('select'))x.disabled=!!job;
+    for(const x of dialog.querySelectorAll('.animTextStudio button,.animTextStudio input,.animTextStudio textarea,.animTextStudio select,.animLayers select'))if(x!==el('mark')&&x!==el('clearCues'))x.disabled=!!job;
+    cueActions();
     cutActions();
   }
   function cutActions(){
@@ -354,8 +387,8 @@ export function createAnimate({getScene,render,paintBackground,download,title,ad
   }
   function rows(){
     const parent=el('layers');parent.replaceChildren();
-    const source=getScene().layers.filter(l=>!l.hidden).slice().reverse();
-    if(!source.length){const p=document.createElement('p');p.className='animSub';p.textContent='No visible layers yet. Add a photo, text, or sticker to the canvas.';parent.append(p);}
+    const source=getScene().layers.filter(l=>!l.hidden&&!l.text).slice().reverse();
+    if(!source.length){const p=document.createElement('p');p.className='animSub';p.textContent='No photo, shape, or sticker layers.';parent.append(p);}
     for(const l of source){
       const label=document.createElement('label');label.className='animLayer';
       const name=document.createElement('span');name.textContent=l.name||'Layer';name.title=name.textContent;
@@ -365,6 +398,58 @@ export function createAnimate({getScene,render,paintBackground,download,title,ad
       label.append(name,select);parent.append(label);
     }
   }
+  const textLayers=()=>getScene().layers.filter(l=>!l.hidden&&l.text).slice().reverse();
+  const activeText=()=>textLayers().find(l=>l.id===state.textId);
+  const config=l=>l.textMotion||{kind:'still',start:0,span:1.6,cues:[]};
+  const wordsOf=l=>l?.text.value.match(/\S+/gu)||[];
+  function cueActions(){
+    const l=activeText();if(!l)return;
+    const p=config(l),words=wordsOf(l),i=p.cues.length;
+    el('mark').disabled=!!job||i>=words.length;
+    el('clearCues').disabled=!!job||!i;
+    el('mark').textContent=i<words.length?'Mark “'+words[i].slice(0,22)+'”':'All words marked';
+    el('cues').textContent=i?i+' of '+words.length+' marked · last at '+stampTime(p.start+p.cues.at(-1)):words.length?'No marks yet. Words are evenly timed.':'Enter some words first.';
+  }
+  function textControls(rebuild=true){
+    const all=textLayers(),l=activeText()||all[0];
+    el('textEmpty').hidden=!!l;el('textStudio').hidden=!l;if(!l)return;
+    state.textId=l.id;
+    if(rebuild){
+      el('textLayer').replaceChildren(...all.map(x=>new Option(x.name,x.id)));el('textLayer').value=l.id;
+      el('words').value=l.text.value;el('words').readOnly=!!l.locked;
+    }
+    const p=config(l);
+    for(const b of el('effects').querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.effect===p.kind));
+    legacy.value=[...legacy.options].some(o=>o.value===p.kind)?p.kind:'';
+    el('effectHint').textContent=wordEffects[p.kind]?.[1]||'Keep the words still in the animation.';
+    el('wordTiming').hidden=!wordEffects[p.kind];el('cueBox').hidden=p.kind!=='karaoke';
+    el('wordStart').value=p.start;el('wordSpan').value=p.span;
+    cueActions();
+  }
+  function updateText(p){const l=activeText();if(!l)return;stop();setTextMotion(l,p);clearResult();textControls(false);scrub();}
+  for(const [kind,[name]] of Object.entries({still:['Still'],...wordEffects})){
+    const b=document.createElement('button');b.type='button';b.dataset.effect=kind;b.textContent=name;
+    b.onclick=()=>{const l=activeText();if(!l)return;updateText({...config(l),kind});};el('effects').append(b);
+  }
+  const legacy=document.createElement('select');legacy.setAttribute('aria-label','Classic text effects');
+  legacy.add(new Option('Classic effects…',''));for(const [k,n] of [...opts.slice(1),['type','Type on']])legacy.add(new Option(n,k));
+  legacy.onchange=()=>{const l=activeText();if(l&&legacy.value)updateText({...config(l),kind:legacy.value});};el('effects').append(legacy);
+  el('textLayer').onchange=()=>{state.textId=el('textLayer').value;textControls();};
+  el('words').oninput=()=>{const l=activeText();if(!l||l.locked)return;stop();editText(l,el('words').value);el('textLayer').selectedOptions[0].textContent=l.name;clearResult();cueActions();frame();};
+  el('words').onblur=finishText;
+  el('wordStart').onchange=()=>{const l=activeText();if(l)updateText({...config(l),start:clamp(Number(el('wordStart').value)||0,0,Math.max(0,seconds()-.15)),cues:[]});};
+  el('wordSpan').onchange=()=>{const l=activeText();if(l){const p=config(l);updateText({...p,span:clamp(Number(el('wordSpan').value)||.15,.15,Math.max(.15,seconds()-p.start)),cues:[]});}};
+  el('mark').onclick=()=>{
+    const l=activeText();if(!l)return;const p=config(l),n=p.cues.length;
+    const at=timeFor(t);
+    if(n&&at<=p.start+p.cues.at(-1)+.01){el('cues').textContent='Move the playhead past the last mark.';return;}
+    const start=n?p.start:clamp(at,0,Math.max(0,seconds()-.15)),cue=Math.max(0,at-start);
+    const span=clamp(Math.max(p.span,cue+.20),.15,Math.max(.15,seconds()-start));
+    if(cue>=span){el('cues').textContent='Move the playhead a little before the end.';return;}
+    updateText({...p,start,span,cues:[...p.cues,cue]});
+  };
+  el('clearCues').onclick=()=>{const l=activeText();if(l)updateText({...config(l),cues:[]});};
+  el('playText').onclick=()=>{const l=activeText();if(!l)return;stop();t=clamp(config(l).start,0,Math.max(0,seconds()-.15));scrub();play();};
   function clearResult(){output=null;el('result').hidden=true;note();}
   function stop(){playing=false;cancelAnimationFrame(raf);state?.video?.pause();el('play').textContent='Play';}
   function scrub(){
@@ -609,12 +694,18 @@ export function createAnimate({getScene,render,paintBackground,download,title,ad
   el('save').onclick=()=>{if(output)Promise.resolve(download(output)).catch(e=>note(e.message||'The file was not saved.',true));};
   el('share').onclick=async()=>{if(!output)return;try{await navigator.share({files:[output]});}catch(e){if(e.name!=='AbortError')note('Sharing failed. Use Save file instead.',true);}};
   function close(restore=true){if(job){note('Cancel export before closing.',true);return false;}stop();stopThumbs();loading?.abort();dropPending();dialog.close();if(restore)previousFocus?.focus();return true;}
-  el('close').onclick=()=>close();el('addText').onclick=()=>{if(close(false)){if(state.video)state.overlay=true;addText();}};
+  el('close').onclick=()=>close();el('addText').onclick=()=>{if(job)return;
+    try{
+      const l=addText(!!state.video,{kind:'slam',start:0,span:1.6,cues:[]});if(!l)return;
+      stop();if(state.video)state.overlay=true;state.textId=l.id;
+        clearResult();textControls();refresh();el('words').focus({preventScroll:true});el('words').select();
+    }catch(e){note(e.message,true);}
+  };
   el('stickers').onclick=()=>{if(close(false)){if(state.video)state.overlay=true;openStickers();}};dialog.addEventListener('cancel',e=>{e.preventDefault();close();});
   return {open(){
     const id=getScene().id;
     if(id!==key){disposeVideo(state);key=id;}
     if(!states.has(id)){if(states.size>=12)states.delete(states.keys().next().value);states.set(id,{fx:new Map(),seconds:3,loop:'repeat',video:null});}
-    state=states.get(id);t=0;clearResult();el('importStatus').textContent='';previousFocus=document.activeElement;dialog.showModal();rows();refresh();scrub();
+    state=states.get(id);t=0;clearResult();el('importStatus').textContent='';previousFocus=document.activeElement;dialog.showModal();rows();textControls();refresh();scrub();
   }};
 }
