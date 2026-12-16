@@ -5,6 +5,7 @@ A layered photo, meme and before-and-after editor for the phone. Everything runs
 ## What is where
 - `index.html` is the page. `app/app.js` is the editor, `app/engine.js` draws projects, `app/text.js` draws text, `app/animate.js` makes GIFs and videos.
 - `app/fonts/` holds open-license fonts (see `LICENSES.txt`). `stickers/` holds the 42 originals.
+- **Stickers → Flags** includes all 50 U.S. states, five U.S. territories, and 197 country and national flags. Search by name or code; the pack is cached for offline use. Sources: [Flag artwork credits](stickers/flags/CREDITS.md).
 - `sw.js` keeps a copy for offline use. It always tries the newest code first. Bump `cacheName` when pictures or fonts change.
 
 ## Saved work

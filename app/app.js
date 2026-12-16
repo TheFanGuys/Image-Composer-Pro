@@ -638,6 +638,17 @@ const lists={};
 const shelfFile=(url,make)=>lists[url]??=fetch(url).then(r=>{if(!r.ok)throw Error();return r.json();}).then(a=>a.map(make)).catch(()=>{delete lists[url];throw Error('This set did not load. Check your connection.');});
 const emojis=()=>shelfFile('./emoji/index.json',([name,group,tags],i)=>({key:'e-'+i,emoji:i,name,group,tags}));
 const icons=()=>shelfFile('./icons/'+iconStyle+'.json',([name,group,tags,d],i)=>({key:'i-'+i,name,group:group[0].toUpperCase()+group.slice(1),tags,d}));
+const flagList=()=>{
+  const url='./flag-stickers.json';
+  const read=async file=>{const r=await fetch(file);if(!r.ok)throw Error();return r.json();};
+  return lists[url]??=read(url).then(index=>Promise.all(index.parts.map(read))).then(parts=>
+    [['states','U.S. states'],['countries','Countries'],['territories','Territories']].flatMap(([set,group])=>
+      parts.flatMap(data=>(data[set]||[]).map(({name,code,svg,data:flagImage,tags})=>({
+        key:'flag-'+set+'-'+code,name,group,svg,flagImage,tags:[code,tags].join(' ')
+      })))
+    )
+  ).catch(()=>{delete lists[url];throw Error('Flags could not load. Reopen the app online to save them for offline use.');});
+};
 const sheetOf=(i,size)=>'./emoji/'+size+'-'+String(Math.floor(i/64)).padStart(2,'0')+'.webp';
 const addIcon=s=>{room();const light=scene.bg&&scene.bg.kind!=='none'?parseInt(scene.bg.color.slice(1,3),16)>150:!scene.layers.length,l={...base(s.name),shape:{kind:'icon',d:s.d,fill:'solid',color:light?'#16181a':'#ffffff',end:'#d92d20',stroke:'#16181a',border:false,line:6,direction:0}};l.scale=Math.min(scene.width,scene.height)*.4/256;add(l,'scolor');};
 const memes=()=>meme??=fetch('./meme-catalog.json').then(r=>{if(!r.ok)throw Error();return r.json();}).then(a=>a.map(([n,name,group,url,source,alpha,motion,atlas,ax,ay,w,hh])=>({key:'meme-'+n,n,name,group,url,source,atlas,ax,ay,w,h:hh}))).catch(e=>{meme=null;throw Error('The meme list did not load. Check your connection.');});
@@ -646,13 +657,14 @@ trays.stickers=()=>{
   q.value=stickerQ;q.oninput=()=>{stickerQ=q.value;stickerMax=40;fill();};cat.onchange=()=>{stickerCat=cat.value;stickerMax=40;fill();};let pass=0;
   async function fill(){
     const me=++pass;let list;note.textContent='';
-    try{if(shelf==='emoji')list=await emojis();else if(shelf==='icon')list=await icons();else if(shelf==='meme'){await packReady;list=await memes();}else if(shelf==='saved')list=(await vault('readonly',s=>s.getAll())).map(x=>({key:'v-'+x.id,vid:x.id,name:x.name,url:x.data,group:'Saved'}));else list=stickers;}catch(e){list=[];note.textContent=e.message||'These could not be opened.';}
+    try{if(shelf==='emoji')list=await emojis();else if(shelf==='icon')list=await icons();else if(shelf==='flag')list=await flagList();else if(shelf==='meme'){await packReady;list=await memes();}else if(shelf==='saved')list=(await vault('readonly',s=>s.getAll())).map(x=>({key:'v-'+x.id,vid:x.id,name:x.name,url:x.data,group:'Saved'}));else list=stickers;}catch(e){list=[];note.textContent=e.message||'These could not be opened.';}
     if(me!==pass)return;
     const groups=[...new Set(list.map(s=>s.group))];cat.replaceChildren(new Option('All',''),...groups.map(x=>new Option(x,x)));if(!groups.includes(stickerCat))stickerCat='';cat.value=stickerCat;cat.hidden=groups.length<2;
-    const t=stickerQ.trim().toLowerCase(),hit=list.filter(s=>(!stickerCat||s.group===stickerCat)&&(!t||[s.name,s.n,s.caption,s.tags].join(' ').toLowerCase().includes(t)));
-    const rank=s=>{const n=s.name.toLowerCase();return n===t?0:n.startsWith(t)?1:(' '+n).includes(' '+t)?2:(' '+s.tags+' ').includes(' '+t+' ')?3:4;};if(t&&hit.length&&hit[0].tags!=null)hit.sort((a,b)=>rank(a)-rank(b));
+    const normal=s=>shelf==='flag'?s.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase():s.toLowerCase();
+    const t=normal(stickerQ.trim()),hit=list.filter(s=>(!stickerCat||s.group===stickerCat)&&(!t||normal([s.name,s.n,s.caption,s.tags].join(' ')).includes(t)));
+    const rank=s=>{const n=normal(s.name);return n===t?0:n.startsWith(t)?1:(' '+n).includes(' '+t)?2:(' '+s.tags+' ').includes(' '+t+' ')?3:4;};if(t&&hit.length&&hit[0].tags!=null)hit.sort((a,b)=>rank(a)-rank(b));
     const small=shelf==='emoji'||shelf==='icon',show=small?stickerMax*2:stickerMax;grid.classList.toggle('dense',small);
-    extra.replaceChildren(...(shelf==='meme'?[h('button',{onClick:()=>$('packFile').click()},sheets?'Replace offline pack':'Install offline pack')]:shelf==='saved'?[h('button',{onClick:()=>$('vaultFiles').click()},'Add pictures to Saved')]:shelf==='icon'?[seg('Icon style',[['fill','Solid'],['bold','Outline']],iconStyle,v=>{iconStyle=v;})]:[]));extra.hidden=shelf==='original'||shelf==='emoji';
+    extra.replaceChildren(...(shelf==='meme'?[h('button',{onClick:()=>$('packFile').click()},sheets?'Replace offline pack':'Install offline pack')]:shelf==='saved'?[h('button',{onClick:()=>$('vaultFiles').click()},'Add pictures to Saved')]:shelf==='icon'?[seg('Icon style',[['fill','Solid'],['bold','Outline']],iconStyle,v=>{iconStyle=v;})]:[]));extra.hidden=shelf==='flag'||shelf==='original'||shelf==='emoji';
     if(!note.textContent)note.textContent=!hit.length?(shelf==='saved'&&!t?'Keep logos, reactions and watermarks here to reuse in any project.':'Nothing matches that search.'):shelf==='meme'&&!sheets?'These load from their original sites, so they need a connection. Check the source before using one for business.':'';
     note.hidden=!note.textContent;more.hidden=hit.length<=show;
     grid.replaceChildren(...hit.slice(0,show).map(s=>{
@@ -662,15 +674,17 @@ trays.stickers=()=>{
         return h('button',{class:'s','aria-label':'Add '+s.name,title:s.name,onClick:()=>s.d?guard(addIcon)(s):run(()=>addSticker(s))},pic);
       }
       let pic;if(s.source&&sheets){const k=Math.min(1,78/s.w,80/s.h);pic=h('span',{class:'atlas',style:{width:s.w*k+'px',height:s.h*k+'px',backgroundImage:`url(${sheetUrls[s.atlas]})`,backgroundSize:960*k+'px',backgroundPosition:`${-s.ax*k}px ${-s.ay*k}px`}});}
-      else{pic=h('img',{src:s.url,alt:'',loading:'lazy',decoding:'async',referrerpolicy:'no-referrer'});pic.onerror=()=>pic.replaceWith(h('small',{},'Preview blocked'));}
+      else{pic=h('img',{src:s.svg?'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(s.svg):(s.flagImage||s.url),alt:'',loading:'lazy',decoding:'async',referrerpolicy:'no-referrer'});pic.onerror=()=>pic.replaceWith(h('small',{},'Preview blocked'));}
       return h('div',{class:'stk'},h('button',{class:'s','aria-label':'Add '+s.name,onClick:()=>run(()=>addSticker(s))},pic),h('small',{},s.name),s.source&&h('a',{href:s.source,target:'_blank',rel:'noopener noreferrer'},'Source'),
         s.vid&&h('button',{class:'rm',onClick:()=>run(async()=>{const old=await vault('readonly',x=>x.get(s.vid));await vault('readwrite',x=>x.delete(s.vid));fill();toast('Removed '+s.name+'.','Undo',async()=>{await vault('readwrite',x=>x.put(old));fill();});})},'Remove'));}));
   }
   trays.stickers.fill=fill;fill();
   const chk=h('input',{type:'checkbox'});chk.checked=caption;chk.onchange=()=>{caption=chk.checked;};
-  return ['Stickers',seg('Sticker shelf',[['emoji','Emoji'],['icon','Icons'],['original','Art'],['meme','Memes'],['saved','Saved']],shelf,v=>{shelf=v;stickerQ='';stickerCat='';stickerMax=40;}),h('div',{class:'two'},q,cat),(shelf==='original'||shelf==='meme')&&h('label',{class:'check',style:{minHeight:'32px'}},chk,'Add the caption as text you can edit'),extra,note,grid,more];
+  return ['Stickers',seg('Sticker shelf',[['emoji','Emoji'],['icon','Icons'],['original','Art'],['flag','Flags'],['meme','Memes'],['saved','Saved']],shelf,v=>{shelf=v;stickerQ='';stickerCat='';stickerMax=40;}),h('div',{class:'two'},q,cat),(shelf==='original'||shelf==='meme')&&h('label',{class:'check',style:{minHeight:'32px'}},chk,'Add the caption as text you can edit'),extra,note,grid,more];
 };
 async function stickerBlob(s){
+  if(s.svg)return new Blob([s.svg],{type:'image/svg+xml'});
+  if(s.flagImage)return new Blob([Uint8Array.from(atob(s.flagImage.split(',')[1]),x=>x.charCodeAt(0))],{type:'image/webp'});
   if(s.emoji!=null){const b=await fetch(sheetOf(s.emoji,'full'));if(!b.ok)throw Error();const im=await decode(await b.blob()),n=s.emoji%64,cv=plane(256,256);cv.getContext('2d').drawImage(im,(n%8)*256,Math.floor(n/8)*256,256,256,0,0,256,256);return imageBlob(cv,'image/png');}
   if(s.source&&sheets){if(!sheetIm.has(s.atlas)){if(sheetIm.size>4)sheetIm.delete(sheetIm.keys().next().value);sheetIm.set(s.atlas,await decode(sheets[s.atlas]));}const cv=plane(s.w,s.h);cv.getContext('2d').drawImage(sheetIm.get(s.atlas),s.ax,s.ay,s.w,s.h,0,0,s.w,s.h);return imageBlob(cv,'image/png');}
   if(s.vid){const [head,body]=s.url.split(',');return new Blob([Uint8Array.from(atob(body),x=>x.charCodeAt(0))],{type:head.slice(5,head.indexOf(';'))});}
@@ -678,7 +692,7 @@ async function stickerBlob(s){
 }
 async function addSticker(s){
   const words=caption&&!s.vid&&s.emoji==null&&(s.caption||(s.source?'Your caption':''));room(words?2:1);let key=stickerKeys.get(s.key);
-  if(!key||!bitmaps.has(key)){let b;try{b=await stickerBlob(s);}catch{throw Error(s.emoji!=null?'That emoji did not load. Check your connection.':'That site does not let other apps load this picture. Open Source, save it, then add it as a photo.');}key=(await takeIn(b,s.name)).key;stickerKeys.set(s.key,key);keptStickers.add(key);}
+  if(!key||!bitmaps.has(key)){let b;try{b=await stickerBlob(s);}catch{throw Error((s.svg||s.flagImage)?'This flag could not be opened.':s.emoji!=null?'That emoji did not load. Check your connection.':'That site does not let other apps load this picture. Open Source, save it, then add it as a photo.');}key=(await takeIn(b,s.name)).key;stickerKeys.set(s.key,key);keptStickers.add(key);}
   checkpoint();const l={...base(s.name),asset:key},[w,hh]=layerSize(l);l.scale=s.emoji!=null?Math.min(scene.width,scene.height)*.32/256:Math.min(20,scene.width*.52/w,scene.height*(words?.41:.55)/hh);if(words)l.y=.44;scene.layers.push(l);selected=l.id;
   if(words){const t=T(words.replace(/\n/g,' '),words,.5,0,Math.round(cap(scene.width*.07,18,260)),{font:s.group==='Illustrated'?'editorial':'poster',strokeWidth:s.group==='Illustrated'?0:7}),[tw,th]=textSize(t.text);t.scale=Math.min(1,scene.width*.8/tw,scene.height*.22/th);t.y=l.y+(hh*l.scale/2+th*t.scale/2)/scene.height;scene.layers.push(t);}
   tray='';changed();await persist();
