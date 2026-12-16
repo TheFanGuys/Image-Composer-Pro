@@ -11,7 +11,7 @@ A layered photo, meme and before-and-after editor for the phone. Everything runs
 Projects live in the browser's own storage on each device, in the same place the earlier version used, so older projects open as they were. Pictures over about 8.5 megapixels are kept as a smaller working copy. Use Projects, then Back up this project, for anything that matters.
 
 ## Stickers
-Emoji are Microsoft Fluent Emoji (3D) and icons are Phosphor. Country flags are flag-icons. All are MIT licensed; keep `emoji/LICENSE.txt` and `icons/LICENSE.txt` with them. Brand logos in the icon set were left out.
+Emoji: Microsoft Fluent 3D (MIT) and Google Noto (Apache 2.0). Flags: flag-icons and circle-flags (MIT). Icons: Phosphor (MIT), Material Design Icons (Apache 2.0), state outlines from the U.S. Census, and game-icons.net (CC BY 3.0, credit required). Keep `emoji/LICENSE.txt` and `icons/LICENSE.txt` with them.
 
 Meme entries link to their original sites and are not copied here. Check the source before using one. The offline pack installs from Stickers, Memes.
 

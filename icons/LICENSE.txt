@@ -1,3 +1,5 @@
+Icons in fill.json and bold.json: Phosphor Icons, https://phosphoricons.com
+
 MIT License
 
 Copyright (c) 2023 Phosphor Icons
@@ -19,3 +21,18 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+
+---
+Icons in game.json: game-icons.net by Lorc, Delapouite and contributors (https://game-icons.net/about.html).
+Licensed under Creative Commons Attribution 3.0: https://creativecommons.org/licenses/by/3.0/
+Changed here: converted to a different size and path format; some icons left out.
+Credit is required when you publish work that uses them, for example: Icons by game-icons.net contributors, CC BY 3.0.
+
+---
+Icons in work.json: Material Design Icons by Pictogrammers (https://pictogrammers.com/library/mdi/).
+Licensed under the Apache License 2.0: https://www.apache.org/licenses/LICENSE-2.0
+Changed here: converted to a different size and path format; brand logos and many variants left out.
+
+---
+State outlines in work.json: drawn from U.S. Census Bureau boundaries (public domain) by way of the us-atlas package (ISC, Copyright 2013-2019 Michael Bostock).

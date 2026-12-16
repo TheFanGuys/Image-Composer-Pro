@@ -47,3 +47,12 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+---
+Google style (google-*.webp): Noto Emoji, https://github.com/googlefonts/noto-emoji
+Licensed under the Apache License 2.0: https://www.apache.org/licenses/LICENSE-2.0
+Changed here: drawn at 256 pixels and packed into sheets.
+
+---
+Round state flags (state-*.webp): circle-flags by HatScripts, https://github.com/HatScripts/circle-flags
+MIT License, same terms as above.

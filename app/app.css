@@ -107,3 +107,4 @@ html.cutout-open{overscroll-behavior:none}
 .two.wordrow{grid-template-columns:3fr 2fr}.two.wordrow button{font-size:14px;padding:0 4px}.pad>.note:last-child{margin-top:16px}
 #stickerGrid.dense{grid-template-columns:repeat(auto-fill,minmax(54px,1fr));gap:4px}.dense .s{height:54px;min-height:0;padding:0;display:grid;place-items:center;background:none}.dense .s:hover{background:var(--raise)}.em{width:44px;height:44px;background-size:352px auto}.dense svg{width:34px;height:34px;fill:currentColor}
 #tray.tall .seg button{font-size:14px;padding:0 3px}#tray.tall .btns .seg{width:100%}
+#tray.tall .scrolltabs{overflow-x:auto}#tray.tall #trayBody>.seg:first-child{gap:4px}#tray.tall #trayBody>.seg:first-child button{font-size:13px;padding:0 1px}
