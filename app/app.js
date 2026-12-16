@@ -641,9 +641,9 @@ async function vault(mode,fn){const db=await vaultDB();try{return await new Prom
 const lists={};
 // Emoji come 64 to a sheet; icons are outlines, so they stay sharp and can be recolored.
 const shelfFile=(url,make)=>lists[url]??=fetch(url).then(r=>{if(!r.ok)throw Error();return r.json();}).then(a=>a.map(make)).catch(()=>{delete lists[url];throw Error('This set did not load. Check your connection.');});
-const pictures=(file,set)=>shelfFile('./emoji/'+file+'.json',([name,group,tags],i)=>({key:'e-'+set+i,emoji:i,set,name,group,tags}));
+const pictures=(file,set)=>shelfFile('./emoji/'+file+'.json',([name,group,tags,file],i)=>({key:'e-'+set+i,emoji:i,set,name,group,tags,file}));
 const emojis=async()=>emojiStyle?pictures('google','google-'):(await pictures('index','')).filter(s=>s.group!=='Flags');
-const flags=async()=>{const [us,world]=await Promise.all([pictures('states','state-'),pictures('index','')]),all=world.filter(s=>s.group==='Flags').map(s=>({...s,group:/country/.test(s.tags)?'Countries':'Signals and pride'})),home=all.find(s=>s.name==='United States flag');return [...(home?[home]:[]),...us,...all.filter(s=>s!==home)];};
+const flags=async()=>{const [us,round,world]=await Promise.all([pictures('us','us-'),pictures('states','state-'),pictures('index','')]),all=world.filter(s=>s.group==='Flags').map(s=>({...s,group:/country/.test(s.tags)?'Countries':'Signals and pride'})),home=all.find(s=>s.name==='United States flag');return [...(home?[home]:[]),...us,...round.map(s=>({...s,name:s.name.replace(/ flag$/,' round flag'),group:'Round state flags'})),...all.filter(s=>s!==home)];};
 const gameCredit='game-icons.net';
 const icons=()=>{const style=iconStyle;return shelfFile('./icons/'+style+'.json',([name,group,tags,d,owed],i)=>({key:'i-'+style+i,name,group:group[0].toUpperCase()+group.slice(1),tags,d,credit:style==='game'||!!owed}));};
 const sheetOf=(s,size)=>'./emoji/'+s.set+size+'-'+String(Math.floor(s.emoji/64)).padStart(2,'0')+'.webp';
@@ -679,6 +679,7 @@ trays.stickers=()=>{
   return ['Stickers',seg('Sticker shelf',[['emoji','Emoji'],['flag','Flags'],['icon','Icons'],['original','Art'],['meme','Memes'],['saved','Saved']],shelf,v=>{shelf=v;stickerQ='';stickerCat='';stickerMax=40;}),h('div',{class:'two'},q,cat),(shelf==='original'||shelf==='meme')&&h('label',{class:'check',style:{minHeight:'32px'}},chk,'Add the caption as text you can edit'),extra,note,grid,more];
 };
 async function stickerBlob(s){
+  if(s.file){const b=await fetch('./emoji/us/'+s.file+'.webp');if(!b.ok)throw Error();return b.blob();}
   if(s.emoji!=null){const b=await fetch(sheetOf(s,'full'));if(!b.ok)throw Error();const im=await decode(await b.blob()),n=s.emoji%64,cv=plane(256,256);cv.getContext('2d').drawImage(im,(n%8)*256,Math.floor(n/8)*256,256,256,0,0,256,256);return imageBlob(cv,'image/png');}
   if(s.source&&sheets){if(!sheetIm.has(s.atlas)){if(sheetIm.size>4)sheetIm.delete(sheetIm.keys().next().value);sheetIm.set(s.atlas,await decode(sheets[s.atlas]));}const cv=plane(s.w,s.h);cv.getContext('2d').drawImage(sheetIm.get(s.atlas),s.ax,s.ay,s.w,s.h,0,0,s.w,s.h);return imageBlob(cv,'image/png');}
   if(s.vid){const [head,body]=s.url.split(',');return new Blob([Uint8Array.from(atob(body),x=>x.charCodeAt(0))],{type:head.slice(5,head.indexOf(';'))});}
@@ -687,7 +688,7 @@ async function stickerBlob(s){
 async function addSticker(s){
   const words=caption&&!s.vid&&s.emoji==null&&(s.caption||(s.source?'Your caption':''));room(words?2:1);let key=stickerKeys.get(s.key);
   if(!key||!bitmaps.has(key)){let b;try{b=await stickerBlob(s);}catch{throw Error(s.emoji!=null?'That emoji did not load. Check your connection.':'That site does not let other apps load this picture. Open Source, save it, then add it as a photo.');}key=(await takeIn(b,s.name)).key;stickerKeys.set(s.key,key);keptStickers.add(key);}
-  checkpoint();const l={...base(s.name),asset:key},[w,hh]=layerSize(l);l.scale=s.emoji!=null?Math.min(scene.width,scene.height)*.32/256:Math.min(20,scene.width*.52/w,scene.height*(words?.41:.55)/hh);if(words)l.y=.44;scene.layers.push(l);selected=l.id;
+  checkpoint();const l={...base(s.name),asset:key},[w,hh]=layerSize(l);l.scale=s.file?Math.min(scene.width*.55/w,scene.height*.5/hh):s.emoji!=null?Math.min(scene.width,scene.height)*.32/256:Math.min(20,scene.width*.52/w,scene.height*(words?.41:.55)/hh);if(words)l.y=.44;scene.layers.push(l);selected=l.id;
   if(words){const t=T(words.replace(/\n/g,' '),words,.5,0,Math.round(cap(scene.width*.07,18,260)),{font:s.group==='Illustrated'?'editorial':'poster',strokeWidth:s.group==='Illustrated'?0:7}),[tw,th]=textSize(t.text);t.scale=Math.min(1,scene.width*.8/tw,scene.height*.22/th);t.y=l.y+(hh*l.scale/2+th*t.scale/2)/scene.height;scene.layers.push(t);}
   tray='';changed();await persist();
 }

@@ -1,0 +1,309 @@
+U.S. STATE FLAGS + DISTRICT OF COLUMBIA — SOURCES AND LICENSES
+
+51 flags, 48 exported directly from the original Wikimedia Commons SVGs and 3 (Georgia, Indiana, Maine) from region-flags, at 1024 pixels wide, preserving each source’s native proportions (pixel heights rounded to the nearest whole pixel). No artwork was redrawn or generated. No border, shadow or backdrop was added.
+Oregon is the obverse (front). The area outside Ohio’s swallowtail is transparent.
+License labels and creator credits below are from the source file pages. Official insignia can be subject to separate rules independent of copyright.
+
+ak.webp | Alaska | 1024 × 723
+  Source: https://commons.wikimedia.org/wiki/File:Flag_of_Alaska.svg
+  Original SVG: https://upload.wikimedia.org/wikipedia/commons/e/e6/Flag_of_Alaska.svg
+  License: Public domain
+  Creator / attribution: Benny Benson
+
+al.webp | Alabama | 1024 × 683
+  Source: https://commons.wikimedia.org/wiki/File:Flag_of_Alabama.svg
+  Original SVG: https://upload.wikimedia.org/wikipedia/commons/5/5c/Flag_of_Alabama.svg
+  License: Public domain
+  Creator / attribution: Steve Hall
+
+ar.webp | Arkansas | 1024 × 683
+  Source: https://commons.wikimedia.org/wiki/File:Flag_of_Arkansas.svg
+  Original SVG: https://upload.wikimedia.org/wikipedia/commons/9/9d/Flag_of_Arkansas.svg
+  License: Public domain
+  Creator / attribution: See source file page
+
+az.webp | Arizona | 1024 × 683
+  Source: https://commons.wikimedia.org/wiki/File:Flag_of_Arizona.svg
+  Original SVG: https://upload.wikimedia.org/wikipedia/commons/9/9d/Flag_of_Arizona.svg
+  License: Public domain
+  Creator / attribution: Original: Unknown author Vector: Madden
+
+ca.webp | California | 1024 × 683
+  Source: https://commons.wikimedia.org/wiki/File:Flag_of_California.svg
+  Original SVG: https://upload.wikimedia.org/wikipedia/commons/0/01/Flag_of_California.svg
+  License: Public domain
+  Creator / attribution: Original: Donald Graeme Kelley Vectorization: Devin Cook
+
+co.webp | Colorado | 1024 × 683
+  Source: https://commons.wikimedia.org/wiki/File:Flag_of_Colorado.svg
+  Original SVG: https://upload.wikimedia.org/wikipedia/commons/4/46/Flag_of_Colorado.svg
+  License: Public domain
+  Creator / attribution: Original: Andrew Carlyle Carson Vector: Fleminra
+
+ct.webp | Connecticut | 1024 × 807
+  Source: https://commons.wikimedia.org/wiki/File:Flag_of_Connecticut.svg
+  Original SVG: https://upload.wikimedia.org/wikipedia/commons/9/96/Flag_of_Connecticut.svg
+  License: Public domain
+  Creator / attribution: Jean-Pierre Demailly, xrmap authors, Commons users (SVG)
+
+dc.webp | District of Columbia | 1024 × 512
+  Source: https://commons.wikimedia.org/wiki/File:Flag_of_Washington,_D.C.svg
+  Original SVG: https://upload.wikimedia.org/wikipedia/commons/0/03/Flag_of_Washington%2C_D.C.svg
+  License: Public domain
+  Creator / attribution: (of code) cs:User:-xfi-
+
+de.webp | Delaware | 1024 × 683
+  Source: https://commons.wikimedia.org/wiki/File:Flag_of_Delaware.svg
+  Original SVG: https://upload.wikimedia.org/wikipedia/commons/c/c6/Flag_of_Delaware.svg
+  License: Public domain
+  Creator / attribution: xrmap flag collection
+
+fl.webp | Florida | 1024 × 683
+  Source: https://commons.wikimedia.org/wiki/File:Flag_of_Florida.svg
+  Original SVG: https://upload.wikimedia.org/wikipedia/commons/f/f7/Flag_of_Florida.svg
+  License: Public domain
+  Creator / attribution: Template:Brendon Tiana
+
+ga.webp | Georgia
+  Source: US-GA.svg in the region-flags package, https://github.com/google/region-flags (downloaded from Wikipedia)
+  License: Public domain
+
+hi.webp | Hawaii | 1024 × 512
+  Source: https://commons.wikimedia.org/wiki/File:Flag_of_Hawaii.svg
+  Original SVG: https://upload.wikimedia.org/wikipedia/commons/e/ef/Flag_of_Hawaii.svg
+  License: Public domain
+  Creator / attribution: Dbenbenn
+
+ia.webp | Iowa | 1024 × 684
+  Source: https://commons.wikimedia.org/wiki/File:Flag_of_Iowa.svg
+  Original SVG: https://upload.wikimedia.org/wikipedia/commons/a/aa/Flag_of_Iowa.svg
+  License: Public domain
+  Creator / attribution: See source file page
+
+id.webp | Idaho | 1024 × 807
+  Source: https://commons.wikimedia.org/wiki/File:Flag_of_Idaho.svg
+  Original SVG: https://upload.wikimedia.org/wikipedia/commons/a/a4/Flag_of_Idaho.svg
+  License: Public domain
+  Creator / attribution: Paul B. Evans, based on a work by the Adjutant General of Idaho and Emma Edwards Green
+
+il.webp | Illinois | 1024 × 614
+  Source: https://commons.wikimedia.org/wiki/File:Flag_of_Illinois.svg
+  Original SVG: https://upload.wikimedia.org/wikipedia/commons/0/01/Flag_of_Illinois.svg
+  License: Public domain
+  Creator / attribution: Denelson83
+
+in.webp | Indiana
+  Source: US-IN.svg in the region-flags package, https://github.com/google/region-flags (downloaded from Wikipedia)
+  License: Public domain
+
+ks.webp | Kansas | 1024 × 614
+  Source: https://commons.wikimedia.org/wiki/File:Flag_of_Kansas.svg
+  Original SVG: https://upload.wikimedia.org/wikipedia/commons/d/da/Flag_of_Kansas.svg
+  License: Public domain
+  Creator / attribution: Xrmap
+
+ky.webp | Kentucky | 1024 × 539
+  Source: https://commons.wikimedia.org/wiki/File:Flag_of_Kentucky.svg
+  Original SVG: https://upload.wikimedia.org/wikipedia/commons/8/8d/Flag_of_Kentucky.svg
+  License: Public domain
+  Creator / attribution: Commonwealth of Kentucky
+
+la.webp | Louisiana | 1024 × 663
+  Source: https://commons.wikimedia.org/wiki/File:Flag_of_Louisiana.svg
+  Original SVG: https://upload.wikimedia.org/wikipedia/commons/e/e0/Flag_of_Louisiana.svg
+  License: Public domain
+  Creator / attribution: Curtis Vann, Jr.
+
+ma.webp | Massachusetts | 1024 × 614
+  Source: https://commons.wikimedia.org/wiki/File:Flag_of_Massachusetts.svg
+  Original SVG: https://upload.wikimedia.org/wikipedia/commons/f/f2/Flag_of_Massachusetts.svg
+  License: Public domain
+  Creator / attribution: State of Massachusetts
+
+md.webp | Maryland | 1024 × 683
+  Source: https://commons.wikimedia.org/wiki/File:Flag_of_Maryland.svg
+  Original SVG: https://upload.wikimedia.org/wikipedia/commons/a/a0/Flag_of_Maryland.svg
+  License: Public domain
+  Creator / attribution: Michael Wheeler
+
+me.webp | Maine
+  Source: US-ME.svg in the region-flags package, https://github.com/google/region-flags (downloaded from Wikipedia)
+  License: Public domain
+
+mi.webp | Michigan | 1024 × 683
+  Source: https://commons.wikimedia.org/wiki/File:Flag_of_Michigan.svg
+  Original SVG: https://upload.wikimedia.org/wikipedia/commons/b/b5/Flag_of_Michigan.svg
+  License: Public domain
+  Creator / attribution: See source file page
+
+mn.webp | Minnesota | 1024 × 614
+  Source: https://commons.wikimedia.org/wiki/File:Flag_of_Minnesota.svg
+  Original SVG: https://upload.wikimedia.org/wikipedia/commons/b/b9/Flag_of_Minnesota.svg
+  License: Public domain
+  Creator / attribution: Original: Minnesota State Emblems Redesign Commission Vector: Jamie Eilat, Undertiago
+
+mo.webp | Missouri | 1024 × 597
+  Source: https://commons.wikimedia.org/wiki/File:Flag_of_Missouri.svg
+  Original SVG: https://upload.wikimedia.org/wikipedia/commons/5/5a/Flag_of_Missouri.svg
+  License: Public domain
+  Creator / attribution: Marie Watkins Oliver
+
+ms.webp | Mississippi | 1024 × 614
+  Source: https://commons.wikimedia.org/wiki/File:Flag_of_Mississippi.svg
+  Original SVG: https://upload.wikimedia.org/wikipedia/commons/4/42/Flag_of_Mississippi.svg
+  License: Copyrighted free use
+  Creator / attribution: Rocky Vaughn, Sue Anna Joe, Dominique Pugh, Clay Moss, Kara Giles, Micah Whitson and the Mississippi Department of Archives and History
+  Permission from the source page: "The design is owned by the state of Mississippi and can be freely used by members of the public."
+
+mt.webp | Montana | 1024 × 683
+  Source: https://commons.wikimedia.org/wiki/File:Flag_of_Montana.svg
+  Original SVG: https://upload.wikimedia.org/wikipedia/commons/c/cb/Flag_of_Montana.svg
+  License: Public domain
+  Creator / attribution: N.a
+
+nc.webp | North Carolina | 1024 × 683
+  Source: https://commons.wikimedia.org/wiki/File:Flag_of_North_Carolina.svg
+  Original SVG: https://upload.wikimedia.org/wikipedia/commons/b/bb/Flag_of_North_Carolina.svg
+  License: Public domain
+  Creator / attribution: See source file page
+
+nd.webp | North Dakota | 1024 × 807
+  Source: https://commons.wikimedia.org/wiki/File:Flag_of_North_Dakota.svg
+  Original SVG: https://upload.wikimedia.org/wikipedia/commons/e/ee/Flag_of_North_Dakota.svg
+  License: Public domain
+  Creator / attribution: Unknown authorUnknown author
+
+ne.webp | Nebraska | 1024 × 614
+  Source: https://commons.wikimedia.org/wiki/File:Flag_of_Nebraska.svg
+  Original SVG: https://upload.wikimedia.org/wikipedia/commons/4/4d/Flag_of_Nebraska.svg
+  License: Public domain
+  Creator / attribution: Unknown authorUnknown author
+
+nh.webp | New Hampshire | 1024 × 683
+  Source: https://commons.wikimedia.org/wiki/File:Flag_of_New_Hampshire.svg
+  Original SVG: https://upload.wikimedia.org/wikipedia/commons/2/28/Flag_of_New_Hampshire.svg
+  License: Public domain
+  Creator / attribution: Xrmap flag collection
+
+nj.webp | New Jersey | 1024 × 614
+  Source: https://commons.wikimedia.org/wiki/File:Flag_of_New_Jersey.svg
+  Original SVG: https://upload.wikimedia.org/wikipedia/commons/9/92/Flag_of_New_Jersey.svg
+  License: Public domain
+  Creator / attribution: author of xrmap, with modifications by Denelson83 and ChrisRuvolo
+
+nm.webp | New Mexico | 1024 × 683
+  Source: https://commons.wikimedia.org/wiki/File:Flag_of_New_Mexico.svg
+  Original SVG: https://upload.wikimedia.org/wikipedia/commons/c/c3/Flag_of_New_Mexico.svg
+  License: Public domain
+  Creator / attribution: See source file page
+
+nv.webp | Nevada | 1024 × 683
+  Source: https://commons.wikimedia.org/wiki/File:Flag_of_Nevada.svg
+  Original SVG: https://upload.wikimedia.org/wikipedia/commons/f/f1/Flag_of_Nevada.svg
+  License: Public domain
+  Creator / attribution: Caleb Moore
+
+ny.webp | New York | 1024 × 512
+  Source: https://commons.wikimedia.org/wiki/File:Flag_of_New_York.svg
+  Original SVG: https://upload.wikimedia.org/wikipedia/commons/1/1a/Flag_of_New_York.svg
+  License: Public domain
+  Creator / attribution: State of New York
+
+oh.webp | Ohio | 1024 × 630
+  Source: https://commons.wikimedia.org/wiki/File:Flag_of_Ohio.svg
+  Original SVG: https://upload.wikimedia.org/wikipedia/commons/4/4c/Flag_of_Ohio.svg
+  License: Public domain
+  Creator / attribution: John Eisenmann
+
+ok.webp | Oklahoma | 1024 × 683
+  Source: https://commons.wikimedia.org/wiki/File:Flag_of_Oklahoma.svg
+  Original SVG: https://upload.wikimedia.org/wikipedia/commons/6/6e/Flag_of_Oklahoma.svg
+  License: Public domain
+  Creator / attribution: xrmap
+
+or.webp | Oregon | 1024 × 683
+  Source: https://commons.wikimedia.org/wiki/File:Flag_of_Oregon.svg
+  Original SVG: https://upload.wikimedia.org/wikipedia/commons/b/b9/Flag_of_Oregon.svg
+  License: Public domain
+  Creator / attribution: User:Denelson83
+
+pa.webp | Pennsylvania | 1024 × 747
+  Source: https://commons.wikimedia.org/wiki/File:Flag_of_Pennsylvania.svg
+  Original SVG: https://upload.wikimedia.org/wikipedia/commons/f/f7/Flag_of_Pennsylvania.svg
+  License: Public domain
+  Creator / attribution: Simtropolitan, Jean-Pierre Demailly (old version) permission= Insignia This image shows a flag, a coat of arms, a seal or some other official insignia. The use of such symbols is restricted in many countries. These restrictions are independent of the copyright status.
+
+ri.webp | Rhode Island | 1024 × 900
+  Source: https://commons.wikimedia.org/wiki/File:Flag_of_Rhode_Island.svg
+  Original SVG: https://upload.wikimedia.org/wikipedia/commons/f/f3/Flag_of_Rhode_Island.svg
+  License: Public domain
+  Creator / attribution: Xrmap flag collection 2.7
+
+sc.webp | South Carolina | 1024 × 683
+  Source: https://commons.wikimedia.org/wiki/File:Flag_of_South_Carolina.svg
+  Original SVG: https://upload.wikimedia.org/wikipedia/commons/6/69/Flag_of_South_Carolina.svg
+  License: Public domain
+  Creator / attribution: Design by South Carolina General Assembly, SVG by Steve Hall
+
+sd.webp | South Dakota | 1024 × 640
+  Source: https://commons.wikimedia.org/wiki/File:Flag_of_South_Dakota.svg
+  Original SVG: https://upload.wikimedia.org/wikipedia/commons/1/1a/Flag_of_South_Dakota.svg
+  License: Public domain
+  Creator / attribution: xrmap
+
+tn.webp | Tennessee | 1024 × 614
+  Source: https://commons.wikimedia.org/wiki/File:Flag_of_Tennessee.svg
+  Original SVG: https://upload.wikimedia.org/wikipedia/commons/9/9e/Flag_of_Tennessee.svg
+  License: Public domain
+  Creator / attribution: -xfi-
+
+tx.webp | Texas | 1024 × 683
+  Source: https://commons.wikimedia.org/wiki/File:Flag_of_Texas.svg
+  Original SVG: https://upload.wikimedia.org/wikipedia/commons/f/f7/Flag_of_Texas.svg
+  License: Public domain
+  Creator / attribution: Paul B. Joiner
+
+ut.webp | Utah | 1024 × 614
+  Source: https://commons.wikimedia.org/wiki/File:Flag_of_Utah.svg
+  Original SVG: https://upload.wikimedia.org/wikipedia/commons/f/f6/Flag_of_Utah.svg
+  License: Public domain
+  Creator / attribution: The State of Utah
+
+va.webp | Virginia | 1024 × 683
+  Source: https://commons.wikimedia.org/wiki/File:Flag_of_Virginia.svg
+  Original SVG: https://upload.wikimedia.org/wikipedia/commons/4/47/Flag_of_Virginia.svg
+  License: Public domain
+  Creator / attribution: LadyofHats with additional editing by 痛 and Patrickneil / Charles Keck
+
+vt.webp | Vermont | 1024 × 614
+  Source: https://commons.wikimedia.org/wiki/File:Flag_of_Vermont.svg
+  Original SVG: https://upload.wikimedia.org/wikipedia/commons/4/49/Flag_of_Vermont.svg
+  License: Public domain
+  Creator / attribution: User:SimtropolitanOriginal by User:Denelson83
+
+wa.webp | Washington | 1024 × 609
+  Source: https://commons.wikimedia.org/wiki/File:Flag_of_Washington.svg
+  Original SVG: https://upload.wikimedia.org/wikipedia/commons/5/54/Flag_of_Washington.svg
+  License: Public domain
+  Creator / attribution: WA Secretary of State
+
+wi.webp | Wisconsin | 1024 × 683
+  Source: https://commons.wikimedia.org/wiki/File:Flag_of_Wisconsin.svg
+  Original SVG: https://upload.wikimedia.org/wikipedia/commons/2/22/Flag_of_Wisconsin.svg
+  License: Public domain
+  Creator / attribution: See source file page
+
+wv.webp | West Virginia | 1024 × 539
+  Source: https://commons.wikimedia.org/wiki/File:Flag_of_West_Virginia.svg
+  Original SVG: https://upload.wikimedia.org/wikipedia/commons/2/22/Flag_of_West_Virginia.svg
+  License: Public domain
+  Creator / attribution: Militaryace, Denelson83
+
+wy.webp | Wyoming | 1024 × 717
+  Source: https://commons.wikimedia.org/wiki/File:Flag_of_Wyoming.svg
+  Original SVG: https://upload.wikimedia.org/wikipedia/commons/b/bc/Flag_of_Wyoming.svg
+  License: Public domain
+  Creator / attribution: User:Dbenbenn
+
+
+Converted to WebP for this app.
