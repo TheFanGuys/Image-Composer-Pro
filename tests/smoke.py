@@ -80,10 +80,11 @@ with sync_playwright() as p:
     pg.fill('#tray input[type=search]','fire');pg.wait_for_timeout(300);pg.click('.dense .s[aria-label="Add Fire"]');pg.wait_for_timeout(900);l=doc()['layers'][-1];ok('emoji offline',l['name']=='Fire' and bool(l.get('asset')),l['name']);pg.click('#done')
     tool('stickers');pg.click('#tray >> text="Icons"');pg.fill('#tray input[type=search]','wrench');pg.wait_for_timeout(300);pg.click('.dense .s >> nth=0');pg.click('#tray [data-c="#ffd23f"]');l=doc()['layers'][-1];ok('icon can be recolored',l['shape']['kind']=='icon' and l['shape']['color']=='#ffd23f',l['name'])
     pg.click('#done');c.set_offline(False)
-    for style,word,want in [('Work','arizona','Arizona'),('Wild','wolf head','Wolf head')]:
+    for style,word,want in [('Work','arizona','Arizona'),('Wild','wolf head','Wolf head'),('Faith','three','Three crosses')]:
         tool('stickers');pg.click('#tray >> text="Icons"');pg.click(f'#tray >> text="{style}"');pg.fill('#tray input[type=search]',word);pg.click(f'.dense .s[aria-label="Add {want}"]');ok('icon pack '+style,doc()['layers'][-1]['name']==want);pg.click('#done')
     tool('stickers');pg.click('#tray >> text="Flags"');pg.fill('#tray input[type=search]','texas');pg.click('.dense .s[aria-label="Add Texas flag"]');pg.wait_for_timeout(800);ok('state flag',doc()['layers'][-1]['name']=='Texas flag');pg.click('#done')
     tool('stickers');pg.click('#tray >> text="Emoji"');pg.click('#tray >> text="Flat"');pg.fill('#tray input[type=search]','fire');pg.click('.dense .s[aria-label="Add Fire"]');pg.wait_for_timeout(800);ok('flat emoji',doc()['layers'][-1]['name']=='Fire');pg.click('#done')
+    tool('stickers');pg.click('#tray >> text="Art"');pg.select_option('#tray select','Faith');ok('verse stickers',pg.locator('.stk').count()==18);pg.click('.stk [aria-label="Add Pray First"]');pg.wait_for_timeout(800);ok('verse sticker adds',doc()['layers'][-1]['name']=='Pray First');pg.click('#done')
     pg.click('#export');ok('credit reminder','game-icons.net' in pg.inner_text('#outNote'));pg.click('#out [data-close]')
     c.set_offline(True);pg.reload();pg.wait_for_selector('html[data-ready]');tool('stickers');pg.click('#tray >> text="Icons"');pg.click('#tray >> text="Wild"');pg.wait_for_selector('.dense .s',timeout=6000);ok('opened pack stays offline',True);pg.click('#trayClose')
     l=doc()['layers'][-1]

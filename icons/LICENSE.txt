@@ -36,3 +36,11 @@ Changed here: converted to a different size and path format; brand logos and man
 
 ---
 State outlines in work.json: drawn from U.S. Census Bureau boundaries (public domain) by way of the us-atlas package (ISC, Copyright 2013-2019 Michael Bostock).
+
+---
+Faith icons (faith.json), from:
+Pinhead Map Icons by Quincy Morgan, CC0. UIX Icons by MD Rakib Shekh, MIT. MingCute Icon, Apache 2.0. Boxicons, MIT. TDesign Icons by Tencent, MIT. Phosphor, MIT. Material Design Icons by Pictogrammers, Apache 2.0.
+Some are from game-icons.net (CC BY 3.0, credit required); the app marks those.
+MIT-licensed sets are used under the MIT License terms printed above, each copyright its author. Apache License 2.0: https://www.apache.org/licenses/LICENSE-2.0
+Changed here: converted to a different size and path format.
+Icons under Drawn for Composer, and the faith-*.webp stickers, were drawn for this app. Verse wording is from the King James Version.
