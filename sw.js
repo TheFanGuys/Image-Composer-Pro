@@ -1,21 +1,20 @@
-const prefix='icp-shell-';
-const cacheName=prefix+'studio-20261215r9';
-const files=['./', './index.html', './studio.css', './studio.css?v=studio2', './composer-studio.js', './composer-studio.js?v=animate6', './animate.js?v=6', './animate-worker.js', './animate-sample.mp4', './animate.css?v=6', './vendor/gifenc.js', './sticker-originals.js', './stickers.css', './meme-catalog.json', './meme-offline.js', './text-layers.js', './workspace-studio4.css', './studio-tools.js', './frames.js', './sample-expedition.webp', './store.js', './shapes-studio4.js', './cutout.js', './edge-mask.js', './cutout-worker.js', './meme-vault.html', './legacy-composer.html', './app.webmanifest', './icon.svg', './apple-touch-icon.png', './icon-192.png', './icon-512.png', './stickers/blackwork-01.webp', './stickers/blackwork-02.webp', './stickers/blackwork-03.webp', './stickers/blackwork-04.webp', './stickers/blackwork-05.webp', './stickers/blackwork-06.webp', './stickers/chrome-01.webp', './stickers/chrome-02.webp', './stickers/chrome-03.webp', './stickers/chrome-04.webp', './stickers/chrome-05.webp', './stickers/chrome-06.webp', './stickers/mashup-01.webp', './stickers/mashup-02.webp', './stickers/mashup-03.webp', './stickers/mashup-04.webp', './stickers/mashup-05.webp', './stickers/mashup-06.webp', './stickers/night-01.webp', './stickers/night-02.webp', './stickers/night-03.webp', './stickers/night-04.webp', './stickers/night-05.webp', './stickers/night-06.webp', './stickers/press-01.webp', './stickers/press-02.webp', './stickers/press-03.webp', './stickers/press-04.webp', './stickers/press-05.webp', './stickers/press-06.webp', './stickers/reaction-01.webp', './stickers/reaction-02.webp', './stickers/reaction-03.webp', './stickers/reaction-04.webp', './stickers/reaction-05.webp', './stickers/reaction-06.webp', './stickers/strange-01.webp', './stickers/strange-02.webp', './stickers/strange-03.webp', './stickers/strange-04.webp', './stickers/strange-05.webp', './stickers/strange-06.webp'];
-self.addEventListener('install',event=>{self.skipWaiting();event.waitUntil(caches.open(cacheName).then(cache=>cache.addAll(files)));});
-self.addEventListener('activate',event=>event.waitUntil((async()=>{for(const key of await caches.keys()) if(key.startsWith(prefix)&&key!==cacheName) await caches.delete(key); await clients.claim();})()));
-self.addEventListener('fetch',event=>{
-  if(event.request.method!=='GET')return;
-  const u=new URL(event.request.url);
-  if(u.origin!==location.origin || !u.pathname.startsWith(new URL(self.registration.scope).pathname))return;
-  if(event.request.mode==='navigate'){
-    event.respondWith(fetch(event.request).then(res=>{const copy=res.clone();caches.open(cacheName).then(c=>c.put(event.request,copy));return res;}).catch(()=>caches.match(event.request,{ignoreSearch:true}).then(hit=>hit||caches.match('./index.html'))));
-    return;
+// Pages and code: newest copy first, saved copy when offline. Pictures and fonts: saved copy first.
+const prefix='icp-shell-',cacheName=prefix+'table-2';
+const app=['app.js','app.css','engine.js','text.js','shapes.js','frames.js','tools.js','store.js','cutout.js','cutout-worker.js','edge-mask.js','sticker-originals.js','meme-offline.js','animate.js','animate-worker.js','animate.css','gifenc.js'].map(f=>'./app/'+f);
+const fonts=['archivo-ui','anton-400','bebas-neue-400','oswald-400','oswald-700','archivo-black-400','playfair-display-400','playfair-display-700','permanent-marker-400','bangers-400','pacifico-400','special-elite-400'].map(f=>'./app/fonts/'+f+'.woff2');
+const core=['./','./index.html','./app.webmanifest','./icon.svg',...app,...fonts];
+const sets=['blackwork','chrome','mashup','night','press','reaction','strange'];
+const extra=['./sample-expedition.webp','./animate-sample.mp4','./meme-catalog.json','./meme-vault.html','./legacy-composer.html','./apple-touch-icon.png','./icon-192.png','./icon-512.png','./emoji/index.json','./icons/fill.json','./icons/bold.json',...Array.from({length:30},(_,i)=>String(i).padStart(2,'0')).flatMap(n=>['./emoji/small-'+n+'.webp','./emoji/full-'+n+'.webp']),...sets.flatMap(s=>[1,2,3,4,5,6].map(n=>'./stickers/'+s+'-0'+n+'.webp'))];
+self.addEventListener('install',e=>{self.skipWaiting();e.waitUntil(caches.open(cacheName).then(async c=>{await c.addAll(core.map(u=>new Request(u,{cache:'reload'})));
+  // One picture failing on a weak signal should not block the whole install.
+  await Promise.allSettled(extra.map(u=>c.add(u)));}));});
+self.addEventListener('activate',e=>e.waitUntil((async()=>{for(const k of await caches.keys())if(k.startsWith(prefix)&&k!==cacheName)await caches.delete(k);await clients.claim();})()));
+self.addEventListener('fetch',e=>{
+  const r=e.request,u=new URL(r.url);if(r.method!=='GET'||u.origin!==location.origin||!u.pathname.startsWith(new URL(self.registration.scope).pathname))return;
+  const kept=()=>caches.match(r,{ignoreSearch:true});
+  if(r.mode==='navigate'||/\.(js|css|html|webmanifest)$/.test(u.pathname)){
+    e.respondWith((async()=>{try{const res=await fetch(r,r.mode==="navigate"?{}:{cache:"no-cache"});if(res.ok){const copy=res.clone();e.waitUntil(caches.open(cacheName).then(c=>c.put(u.origin+u.pathname,copy)));}return res;}
+      catch{return (await kept())||(r.mode==='navigate'?caches.match('./index.html'):Response.error());}})());return;
   }
-  // Revalidate the editor entrypoints so a new HTML version cannot load stale motion code.
-  if(/\/(composer-studio\.js|animate\.js|animate\.css)$/.test(u.pathname)){
-    event.respondWith(fetch(event.request,{cache:'no-cache'}).then(res=>res.ok?res:caches.match(event.request).then(hit=>hit||res))
-      .catch(()=>caches.match(event.request).then(hit=>hit||caches.match(u.pathname,{ignoreSearch:true}))));
-    return;
-  }
-  event.respondWith(caches.match(event.request,{ignoreSearch:true}).then(hit=>hit||fetch(event.request)));
+  e.respondWith(kept().then(hit=>hit||fetch(r)));
 });

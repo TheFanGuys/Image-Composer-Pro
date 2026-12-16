@@ -1,0 +1,71 @@
+.animateDialog{--edge:var(--line);--glow:var(--pencil);box-sizing:border-box;width:min(96vw,960px);max-height:94dvh;padding:0;border:1px solid var(--edge);border-radius:20px;background:var(--panel);color:var(--ink);overscroll-behavior:contain}
+.animateDialog::backdrop{background:#0008}
+.animateDialog *{box-sizing:border-box}
+.animateDialog [hidden]{display:none!important}
+.animHead{position:sticky;top:0;z-index:2;background:var(--panel);display:flex;align-items:center;justify-content:space-between;padding:13px 18px;border-bottom:1px solid var(--edge)}
+.animHead h2{margin:2px 0 0;font-size:23px;letter-spacing:-.04em}
+.animateDialog button,.animateDialog select{font:inherit;font-size:14px;min-height:44px;padding:6px 11px;border:1px solid var(--edge);border-radius:9px;background:var(--raise);color:var(--ink)}
+.animateDialog button:disabled{opacity:.5}
+.animateDialog :focus-visible{outline:2px solid var(--glow);outline-offset:2px}
+.animateDialog button[data-primary]{background:var(--go);color:var(--ongo);font-weight:700;border-color:transparent}
+.animContent{padding:14px;display:grid;gap:13px}
+.animPreview{display:grid;gap:8px;min-width:0;align-content:start;margin:0}
+.animScreen{background:var(--table);border:1px solid var(--edge);border-radius:12px;display:grid;place-items:center;overflow:hidden}
+.animScreen canvas{display:block;width:auto;height:auto;max-width:100%;max-height:min(43dvh,430px);object-fit:contain}
+.animToolbar,.animFields,.animActions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.animToolbar input[type=range]{min-width:75px;flex:1}
+.animStamp{font-variant-numeric:tabular-nums;min-width:83px;color:var(--soft);font-size:12px;text-align:right}
+.animateDialog input[type=range]{accent-color:var(--pencil)}
+.animTools{display:grid;gap:12px;min-width:0;align-content:start}
+.animGroup{padding:11px;border:1px solid var(--edge);border-radius:12px;background:transparent}
+.animGroup h3{font-size:14px;margin:0 0 8px}
+.animSub{font-size:12px;color:var(--soft);margin:7px 0 0;overflow-wrap:anywhere}
+.animFields label{font-size:12px;display:grid;gap:4px;flex:1}
+.animFields select,.animFields input[type=number]{width:100%;font-size:16px}
+.animFields input[type=number]{min-height:44px;border:1px solid var(--edge);border-radius:8px;padding:7px;background:var(--panel);color:inherit}
+.animLayers{max-height:215px;overflow:auto;display:grid;gap:4px;overscroll-behavior:contain}
+.animLayer{display:grid;grid-template-columns:minmax(0,1fr) minmax(110px,auto);align-items:center;gap:7px;padding:3px 0;font-size:13px}
+.animLayer span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.animFoot{padding:0 14px max(14px,env(safe-area-inset-bottom));display:grid;gap:6px}
+.animFoot p{margin:0;font-size:12px;min-height:1.2em;color:var(--soft)}
+.animFoot p[data-error=true]{color:var(--bad)}
+.animFoot progress{width:100%;height:5px;accent-color:var(--pencil)}
+@media(min-width:730px){.animContent{grid-template-columns:1.35fr 1fr;padding:16px}.animScreen canvas{max-height:min(63dvh,600px)}}
+@media(max-width:460px){.animateDialog{max-width:none;width:100%;max-height:100dvh;margin:auto 0 0;border-radius:17px 17px 0 0}.animHead{padding:10px 14px}.animScreen canvas{max-height:29dvh}}
+.animTimeline{background:transparent}
+.animTimeHead{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.animTimeHead span{font-size:12px;color:var(--soft);font-variant-numeric:tabular-nums}
+.animCutTrack{display:flex;gap:4px;overflow-x:auto;margin:0 0 8px;padding:3px;overscroll-behavior-inline:contain}
+
+.animOverlay{display:flex;align-items:center;gap:8px;min-height:44px;font-size:13px;color:var(--ink)}.animOverlay input{width:18px;height:18px;accent-color:var(--pencil)}
+
+.animDecoder{position:fixed;inset:auto auto 0 0;width:1px;height:1px;opacity:.01;pointer-events:none}
+
+.animScreen{position:relative}.animScreen video.animDecoder{position:absolute;inset:0;width:100%;height:100%;opacity:.01;object-fit:contain}.animateDialog [data-k="importStatus"]:empty{display:none}
+/* Filmstrip: source frames remain proportional to the duration kept. */
+.filmShell{position:relative;min-width:0;isolation:isolate;border:1px solid var(--line);border-radius:10px;background:var(--table);overflow:hidden}
+.filmViewport{overflow-x:auto;overflow-y:hidden;touch-action:pan-y;overscroll-behavior-inline:contain;scrollbar-width:thin;scrollbar-color:var(--soft) var(--table);cursor:grab;user-select:none;min-width:0}
+.filmViewport:active{cursor:grabbing}
+.filmSpace{position:relative;min-height:94px}
+.filmRail{position:relative;left:50cqw}
+.filmViewport{container-type:inline-size}
+.filmRuler{height:26px;position:relative;background-image:linear-gradient(90deg,var(--rule) 1px,transparent 1px);background-size:16px 6px;background-position:0 bottom;background-repeat:repeat-x}
+.filmRuler span{position:absolute;bottom:6px;white-space:nowrap;color:var(--soft);font-size:10px;font-variant-numeric:tabular-nums;padding-left:3px;border-left:1px solid var(--soft)}
+.filmRail .animCutTrack{display:flex;gap:0;overflow:visible;padding:0;margin:0;height:60px}
+.filmRail .animCutTrack button{box-sizing:border-box;position:relative;flex:none;display:block;min-width:0;height:60px;padding:0;isolation:isolate;overflow:hidden;border:1px solid var(--line);border-radius:4px;background:var(--press)}
+.filmRail .animCutTrack button[aria-pressed=true]{border:2px solid var(--pencil);z-index:1}
+.filmThumbs{display:flex;position:absolute;inset:3px 0 3px;pointer-events:none}
+.filmThumbs img{display:block;min-width:0;flex:1 1 0;width:0;height:100%;object-fit:cover}
+.filmThumbs img:not([src]){visibility:hidden}
+.filmClipTime{position:absolute;left:3px;bottom:3px;padding:1px 3px;border-radius:3px;background:#16181ae0;color:#fff!important;white-space:nowrap;font-variant-numeric:tabular-nums}
+.filmHead{position:absolute;z-index:3;pointer-events:none;height:88px;left:50%;top:0;width:2px;background:var(--pencil);}
+.filmHead::before{content:"";position:absolute;left:-4px;border:5px solid transparent;border-top-color:var(--pencil);top:0}
+.filmMeta{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:2px 0 6px}
+.filmMeta output{color:var(--ink);font-size:12px;font-variant-numeric:tabular-nums}
+.filmZoom{display:flex;gap:4px}.filmZoom button{min-width:44px;padding-inline:0}
+.animateDialog [data-k=hint]{line-height:1.3}
+
+.animGroup{border:0;border-top:1px solid var(--line);border-radius:0;padding:14px 0 4px}.animTools .animGroup:first-child,.animTimeline[hidden]+.animGroup{border-top:0;padding-top:0}.animGroup h3{font-size:15px}
+.animHead h2{font-size:20px;font-weight:800;letter-spacing:-.01em}.animHead{border:0}.animateDialog{border:0;border-radius:14px}.animateDialog button,.animateDialog select{border-radius:8px;font-size:15px}.animateDialog button{border:0}.animSub,.animFields label,.animFoot p,.animStamp,.animLayer{font-size:14px}.filmRuler span,.filmClipTime{font-size:12px!important}.animLayers{max-height:none}.animScreen{border:0}
+.animFoot{position:sticky;bottom:0;background:var(--panel);padding-top:4px}.animTools .animActions button{flex:1 1 auto}
+@media(max-width:729px){.animateDialog{width:100%;max-width:none;height:100dvh;max-height:none;margin:0;border-radius:0}.animHead{padding-top:max(8px,env(safe-area-inset-top))}.animPreview{position:sticky;top:62px;z-index:2;background:var(--panel);padding-bottom:8px}}
