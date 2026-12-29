@@ -2,8 +2,19 @@ export const kinds={arrow:'Arrow',double:'Double arrow',star:'Star',circle:'Circ
 const hex=/^#[0-9a-f]{6}$/i;
 // An icon is a shape that carries its own outline: absolute M L H V C Q Z steps, centered on 0,0 in a 256 box.
 const iconPath=d=>typeof d==='string'&&d.length<40000&&/^M[MLHVCQZ\d .\-]+$/.test(d);
+// Ink is drawn by finger: runs of x,y pairs from -0.5 to 0.5, stretched over w by h.
+const inkRuns=a=>Array.isArray(a)&&a.length>0&&a.length<=400&&a.every(r=>Array.isArray(r)&&r.length>=4&&r.length%2===0&&r.every(n=>Number.isFinite(n)&&Math.abs(n)<=.51))&&a.reduce((t,r)=>t+r.length,0)<=60000;
+function traceInk(c,runs,w,h){
+ c.beginPath();
+ for(const r of runs){
+  c.moveTo(r[0]*w,r[1]*h);
+  // Three points or fewer are a straight mark; longer runs are rounded off so a finger line looks smooth.
+  if(r.length<=6)for(let i=2;i<r.length;i+=2)c.lineTo(r[i]*w,r[i+1]*h);
+  else{for(let i=2;i<r.length-2;i+=2)c.quadraticCurveTo(r[i]*w,r[i+1]*h,(r[i]+r[i+2])/2*w,(r[i+1]+r[i+3])/2*h);c.lineTo(r.at(-2)*w,r.at(-1)*h);}
+ }
+}
 export function valid(s){
- return s&&(s.kind==='icon'?iconPath(s.d):Object.hasOwn(kinds,s.kind))&&['solid','outline','gradient'].includes(s.fill)&&[s.color,s.end,s.stroke].every(x=>typeof x==='string'&&hex.test(x))&&Number.isFinite(s.line)&&s.line>=1&&s.line<=30&&Number.isFinite(s.direction)&&s.direction>=0&&s.direction<=360&&typeof s.border==='boolean'&&[s.w,s.h].every(n=>n===undefined||(Number.isFinite(n)&&n>0&&n<=1e6));
+ return s&&(s.kind==='icon'?iconPath(s.d):s.kind==='ink'?inkRuns(s.ink)&&s.w>0&&s.h>0:Object.hasOwn(kinds,s.kind))&&['solid','outline','gradient'].includes(s.fill)&&[s.color,s.end,s.stroke].every(x=>typeof x==='string'&&hex.test(x))&&Number.isFinite(s.line)&&s.line>=1&&s.line<=30&&Number.isFinite(s.direction)&&s.direction>=0&&s.direction<=360&&typeof s.border==='boolean'&&[s.w,s.h].every(n=>n===undefined||(Number.isFinite(n)&&n>0&&n<=1e6));
 }
 // w and h are only there once a side has been dragged; otherwise a shape has its usual proportions.
 export function size(s){const [w,h]=usual(s);return [s.w||w,s.h||h];}
@@ -27,6 +38,7 @@ function traceIcon(c,d,kx,ky){
 }
 export function traceShape(c,s){
  const [w,h]=size(s),x=w/2,y=h/2;
+ if(s.kind==='ink')return traceInk(c,s.ink,w,h);
  if(s.kind==='icon')return traceIcon(c,s.d,w/256,h/256);
  c.beginPath();
  switch(s.kind){
@@ -71,5 +83,5 @@ export function paintShape(c,s,shadowDone=()=>{}){
   }else c.fillStyle=s.color;
   c.fill();shadowDone();
  }
- if(s.border||s.fill==='outline'){c.strokeStyle=s.stroke;c.lineWidth=s.line;c.lineJoin='round';c.stroke();}
+ if(s.border||s.fill==='outline'){c.strokeStyle=s.stroke;c.lineWidth=s.line;c.lineJoin='round';if(s.kind==='ink')c.lineCap='round';c.stroke();}
 }

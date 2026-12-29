@@ -101,6 +101,16 @@ with sync_playwright() as p:
     if pg.is_visible('#done'):pg.click('#done')
     pg.click('[data-tool=addtext]');pg.keyboard.type('CURVED WORDS');tool('curve');slider('Curve',60);t=doc()['layers'][-1];ok('curve is saved',t['text']['curve']==60,t['text']);pg.click('#done')
     r=pg.evaluate('''async()=>{const m=await import('/app/text.js'),out={};for(const kind of ['slam','karaoke','roll'])for(const at of [.3,3]){const cv=document.createElement('canvas');cv.width=cv.height=500;const g=cv.getContext('2d');g.translate(250,250);m.paintText(g,{...m.textDefaults,value:'one two three',size:50,curve:50,fill:'gradient'},undefined,{kind,at,span:1.6,cues:[]});out[kind+at]=g.getImageData(0,0,500,500).data.filter((v,i)=>i%4==3&&v>99).length;}return out}''');ok('curved words animate',all(r[k+'3']>1500 for k in ['slam','karaoke','roll']) and r['slam0.3']<r['slam3'] and r['roll0.3']<r['roll3'],r)
+    # drawing on the picture
+    n=len(doc()['layers']);pg.click('[data-tool=draw]');drag(at(.2,.3),at(.5,.4));drag(at(.2,.5),at(.5,.6));l=doc()['layers'];ok('pen strokes share a layer',len(l)==n+1 and l[-1]['shape']['kind']=='ink' and len(l[-1]['shape']['ink'])==2,l[-1]['name'])
+    pg.click('#undo');ok('undo takes back one stroke',len(doc()['layers'][-1]['shape']['ink'])==1)
+    for t in ['Arrow','Line','Circle','Box']:pg.click(f'#tray >> text="{t}"');drag(at(.25,.3),at(.7,.6))
+    l=doc()['layers'];ok('arrow, line, circle and box',[x['name'] for x in l[-4:]]==['Arrow','Line','Circle','Box'] and len(l)==n+5 and abs(l[-1]['x']-.475)<.02 and abs(l[-1]['y']-.45)<.02,[x['name'] for x in l[-4:]])
+    T('touchStart',[at(.4,.4)]);T('touchStart',[at(.4,.4),at(.6,.6)])
+    for k in range(1,6):T('touchMove',[at(.4-k*.02,.4-k*.02),at(.6+k*.02,.6+k*.02)])
+    T('touchEnd',[]);ok('two fingers zoom, not draw',len(doc()['layers'])==n+5 and pg.is_visible('#unzoom'));pg.click('#unzoom')
+    pg.click('#tray >> text="Add a note"');pg.keyboard.type('Bad bolt');e=doc()['layers'][-1];ok('note',e['text']['value']=='Bad bolt' and e['text']['plate']=='box',e.get('text'));pg.click('#done')
+    pg.touchscreen.tap(*at(.7,.45));ok('a mark can be picked after',pg.inner_text('#what')=='Box',pg.inner_text('#what'));pg.click('#done')
     # brand kit
     def logo():
         f=io.BytesIO();im=Image.new('RGBA',(400,200),(0,0,0,0));im.paste((240,110,20,255),(20,20,380,180));im.save(f,'PNG');return dict(name='logo.png',mimeType='image/png',buffer=f.getvalue())
