@@ -9,7 +9,9 @@ A layered photo, meme and before-and-after editor for the phone. Everything runs
 
 ## Brand, batches and curves
 - **Brand** (bottom bar): one logo, up to six colors and a font, kept on this device under the `brand` key in the `projects` store. It is not part of a project backup.
-- **Many photos at once** (Brand or Export): stamps the logo, or this design, on up to 30 photos. The photos stay in memory only.
+- **Templates**: Projects, then Save as template; use them under New project. Kept in the `templates` list of the `projects` store.
+- **Brand file** (Brand): carries the logo, colors, font and templates to another device.
+- **Many photos at once** (Brand or Export): stamps the logo, a job name and each photo's own camera date, or this design, on up to 30 photos. The photos stay in memory only.
 - **Draw**: pen, arrow, line, circle, box and notes on top of the picture. Every mark stays a layer that can be moved, recolored or deleted.
 - **Hide** (photo): blur, blocks or a solid cover over plates, faces and paperwork. Spots are part of the photo layer and are burned into exports. Project backups still hold the original photo.
 - **Every size at once** (Export): makes each canvas size in one go, in the file type picked in Export.

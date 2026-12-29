@@ -148,5 +148,26 @@ with sync_playwright() as p:
     ok('design moves onto new photos',[i.size for _,i in r]==[(1500,1000),(900,1200)] and near(r[0][1].getpixel((750,500)),(200,30,30)) and near(r[1][1].getpixel((450,600)),(30,160,60)),[(i.size,i.getpixel((i.width//2,i.height//2))) for _,i in r]);pg.click('#bulk [data-close]')
     pg.click('#export');pg.click('#outSizes');pg.click('.sizecard >> text=Banner');r=many();ok('every size at once',sorted(i.size for _,i in r)==sorted([(1080,1350),(1080,1080),(1080,1920),(1920,1080),(1600,1200)]),[i.size for _,i in r]);pg.click('#bulk [data-close]')
     ok('batch leaves nothing behind',pg.evaluate("async()=>{const db=await new Promise(r=>{const q=indexedDB.open('image-composer-pro');q.onsuccess=()=>r(q.result)});return new Promise(r=>{const q=db.transaction('assets').objectStore('assets').getAllKeys();q.onsuccess=()=>{db.close();r(!q.result.some(k=>String(k).startsWith('bulk')))}})}"))
+    # job and date stamp, with real camera dates
+    def dated(w,h,when=None):
+        f=io.BytesIO();im=Image.new('RGB',(w,h),(20,60,200));ex=Image.Exif();ex[0x0132]='2001:01:01 01:01:01'
+        if when:ex.get_ifd(0x8769)[0x9003]=when
+        im.save(f,'JPEG',exif=ex);return dict(name='x.jpg',mimeType='image/jpeg',buffer=f.getvalue())
+    big,small=dated(1600,1200,'2026:03:09 14:05:00'),dated(1200,1600)
+    r=pg.evaluate("async a=>{const m=await import('/app/photo-date.js');return a.map(x=>String(m.takenAt(new Uint8Array(x))))}",[list(big['buffer'][:3000]),list(small['buffer'][:3000]),list(range(200))]);ok('camera date is read, never guessed',r[0].startswith('Mon Mar 09 2026 14:05') and r[1:]==['null','null'],r)
+    if pg.is_visible('#done'):pg.click('#done')
+    tool('brand');pg.click('#tray >> text="Stamp many photos"');pg.fill('#bulkOpts input[maxlength]','2026-43 Wesco Irving TX');pg.set_input_files('#bulkFiles',[big,small]);pg.wait_for_selector('#bulkOpts input[type=date]');ok('says which photos have no date','1 photo carries no date' in pg.inner_text('#bulkOpts'),pg.inner_text('#bulkOpts'));r=many()
+    dark=lambda i,x0,x1:sum(max(i.getpixel((x,y)))<60 for x in range(int(i.width*x0),int(i.width*x1),6) for y in range(int(i.height*.86),int(i.height*.97),6))
+    ok('job stamp sits across from the logo',all(dark(i,.03,.4)>40 and dark(i,.8,1)<5 and near(i.getpixel((i.width-120,i.height-90)),(240,110,20)) for _,i in r),[(dark(i,.03,.4),dark(i,.8,1)) for _,i in r]);ok('files take the job name',sorted(n for n,_ in r)==['2026-43 Wesco Irving TX 01.jpg','2026-43 Wesco Irving TX 02.jpg'],[n for n,_ in r]);pg.click('#bulk [data-close]')
+    # templates
+    start('Before and after',[jpg(900,900,(200,30,30)),jpg(900,900,(30,160,60))]);pg.click('#openProjects');pg.fill('#name','Job done');pg.click('#saveTemplate');pg.wait_for_selector('#toast:visible');pg.click('#clean') if pg.is_enabled('#clean') else None;pg.wait_for_timeout(500);pg.click('#newProject');pg.wait_for_selector('#templates .card')
+    with pg.expect_file_chooser() as fc:pg.click('[aria-label="Use Job done"]')
+    fc.value.set_files([jpg(1200,700,(10,20,220)),jpg(700,1200,(230,220,10))]);pg.wait_for_function("!document.querySelector('dialog[open]')");pg.wait_for_timeout(600);e=doc()
+    ok('template takes new photos in place',near(px(900,300),(10,20,220)) and near(px(900,1000),(230,220,10)) and len(e['layers'])==4 and e['name']=='',(px(900,300),px(900,1000)))
+    # brand file on a second device
+    tool('brand')
+    with pg.expect_download() as d:pg.click('#tray >> text="Send brand file"')
+    path=d.value.path();c2=b.new_context(viewport={'width':390,'height':844},has_touch=True,is_mobile=True);p2=c2.new_page();p2.on('pageerror',lambda e:errs.append(str(e)));p2.goto(URL);p2.wait_for_selector('html[data-ready]');p2.click('[data-tool=brand]');p2.set_input_files('#tray input[aria-label="Load a brand file"]',path);p2.wait_for_selector('.brandrow img');p2.wait_for_timeout(300)
+    p2.click('#openProjects');p2.click('#newProject');p2.wait_for_selector('#templates .card');p2.click('text="Open with these photos"');p2.wait_for_function("!document.querySelector('dialog[open]')");q=p2.evaluate("()=>[...document.querySelector('#stage').getContext('2d').getImageData(900,300,1,1).data]");ok('brand file brings logo and templates',near(q,(200,30,30)),q);c2.close()
     ok('no page errors',not errs,errs);print('\n%d failed'%len(bad))
     sys.exit(bool(bad))

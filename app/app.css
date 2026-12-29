@@ -82,7 +82,7 @@ dialog.small{height:fit-content;max-height:100dvh;margin:auto 0 0;border-radius:
 .pad{padding:6px 16px max(16px,env(safe-area-inset-bottom));max-width:1100px;margin:auto}dialog.small .pad{display:grid;gap:10px}
 .pad>label,.now label,.two label{display:grid;gap:4px;font-size:14px}.pad>label.slide{grid-template-columns:86px minmax(0,1fr) 34px}.pad>label.check{display:flex}.pad .scroller{margin:0 -16px;padding:3px 16px}
 .split{display:flex;align-items:center;justify-content:space-between;margin:22px 0 10px}.split h3{margin:0;font-size:17px}
-#projectGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px 12px;margin-top:12px}
+#projectGrid,#templates{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px 12px;margin-top:12px}
 .card{display:grid;grid-template-columns:minmax(0,1fr) 44px;align-items:center}.card .pic{grid-column:1/-1;padding:0;height:auto;aspect-ratio:1;overflow:hidden;background:var(--table);display:grid;place-items:center;border-radius:8px}
 .card img{max-width:100%;max-height:100%;width:100%;height:100%;object-fit:contain;display:block}.card b{font-size:14px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.card.cur .pic{outline:3px solid var(--pencil);outline-offset:-3px}
 .card .more{grid-column:1/-1;display:flex;gap:6px}.card .more button{flex:1;padding:0 4px;font-size:13px}
@@ -113,3 +113,4 @@ html.cutout-open{overscroll-behavior:none}
 .sw.rmc::after{content:"×";position:absolute;right:-3px;top:-3px;width:18px;height:18px;border-radius:50%;background:var(--panel);color:var(--ink);font-size:14px;line-height:17px;text-align:center;box-shadow:0 0 0 1px var(--line)}
 #bulkOpts{display:grid;gap:10px}#bulkOpts:empty{display:none}#bulkOpts .seg button{font-size:14px;line-height:1.15}#bulkOpts .slide{grid-template-columns:86px minmax(0,1fr) 44px}
 #bulkGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.sizecard{display:grid;gap:6px;justify-items:center;align-content:space-between;padding:8px 4px;font-size:13px;line-height:1.2;text-align:center}.sizecard canvas{max-width:100%;height:auto;max-height:120px;width:auto}.sizecard small{display:block;font-weight:400;font-size:12px}.sizecard[aria-pressed=false]{opacity:.5}
+.card b small{display:block;font-weight:400;color:var(--soft);font-size:13px}#bulkOpts input[type=date]{-webkit-appearance:none;appearance:none}.two>.btn{justify-content:center;text-align:center}.pad .card .more{margin-top:4px}

@@ -4,6 +4,7 @@ import {fonts,fontsReady,textDefaults,validText,safeText,cleanTextMotion,textSiz
 import {kinds,valid as validShape,size as shapeSize,paintShape} from './shapes.js';
 import {frameStyles,frameDefault,validFrame,paintFrame} from './frames.js';
 import {reframe,getPalette,imageBlob} from './tools.js';
+import {photoDate} from './photo-date.js';
 import {cutLayer} from './cutout.js';
 import {stickers} from './sticker-originals.js';
 import {loadOfflinePack,importOfflinePack} from './meme-offline.js';
@@ -207,7 +208,7 @@ function slide(label,min,max,value,set,unit='',step=1){
 }
 function seg(label,opts,value,set){return h('div',{class:'seg',role:'group','aria-label':label},opts.map(([v,t])=>{const b=h('button',{onClick:()=>{set(v);settle();redraw();}},t);pressed(b,v===value);return b;}));}
 const swatches=['#ffffff','#16181a','#8b9296','#d92d20','#f08c1a','#ffd23f','#2f9e52','#1f6feb','#7a4de0','#f25fa6'];
-const paletteCache=new Map();let brand={logo:null,colors:[],font:''};
+const paletteCache=new Map();let brand={logo:null,colors:[],font:'',job:''};
 function photoColors(){
   const p=[...scene.layers].find(l=>isPhoto(l)&&!l.hidden&&bitmaps.has(l.asset));if(!p)return [];
   if(!paletteCache.has(p.asset))paletteCache.set(p.asset,getPalette(bitmaps.get(p.asset)));return paletteCache.get(p.asset);
@@ -655,22 +656,53 @@ trays.brand=()=>{
     const im=await decode(f),q=Math.min(1,1400/Math.max(im.naturalWidth,im.naturalHeight)),cv=plane(im.naturalWidth*q,im.naturalHeight*q);cv.getContext('2d').drawImage(im,0,0,cv.width,cv.height);
     const logo=await imageBlob(cv,'image/png'),found=brand.colors.length?brand.colors:getPalette(cv).slice(0,4);
     await keepBrand({logo,colors:found});forget('brand-logo');brandAsset='';redraw();toast('Logo saved to your brand.');});};
+  const loader=h('input',{type:'file',accept:'.json,application/json','aria-label':'Load a brand file'});loader.onchange=()=>{const f=loader.files[0];if(f)run(()=>loadBrand(f));};
   const add=h('input',{type:'color','aria-label':'Add a brand color'});add.value=brand.colors.at(-1)||'#1f6feb';
   add.onchange=()=>{const v=add.value;if(!brand.colors.includes(v))run(async()=>{await keepBrand({colors:[...brand.colors,v].slice(0,6)});redraw();});};
   const font=h('select',{},new Option('App default',''),...Object.entries(fonts).map(([k,[n]])=>new Option(n,k)));font.value=brand.font;font.onchange=()=>run(()=>keepBrand({font:font.value}));
   return ['Brand',
     h('div',{class:'brandrow'},brand.logo&&h('span',{class:'logo'},h('img',{src:logoSrc(),alt:'Your logo'})),h('label',{class:'btn'},brand.logo?'Change logo':'Add your logo',pickLogo),
       brand.logo&&h('button',{class:'ic','aria-label':'Remove logo',onClick:()=>run(async()=>{const old=brand.logo;await keepBrand({logo:null});forget('brand-logo');brandAsset='';redraw();toast('Removed the logo.','Undo',()=>run(async()=>{await keepBrand({logo:old});redraw();}));})},icon('trash'))),
-    brand.logo&&h('div',{class:'two'},h('button',{class:'go',onClick:()=>run(addLogo)},'Put on design'),h('button',{onClick:()=>openBulk('photos','logo')},'Stamp many photos')),
+    brand.logo&&h('div',{class:'two'},h('button',{class:'go',onClick:()=>run(addLogo)},'Put on design'),h('button',{onClick:()=>openBulk('photos','stamp')},'Stamp many photos')),
+    !brand.logo&&h('button',{onClick:()=>openBulk('photos','stamp')},'Stamp job and date on photos'),
     !brand.logo&&h('p',{class:'note'},'Save your logo, colors and font once. Your colors then show first everywhere you pick a color. A logo with a see-through background works best.'),
     h('div',{class:'field'},'Brand colors',h('div',{class:'scroller',role:'group','aria-label':'Brand colors'},brand.colors.length<6&&h('span',{class:'sw pick',title:'Add a color'},add),
       ...brand.colors.map(x=>h('button',{class:'sw rmc','aria-label':'Remove brand color '+x,style:{background:x},onClick:()=>run(async()=>{const old=brand.colors;await keepBrand({colors:old.filter(y=>y!==x)});redraw();toast('Removed that color.','Undo',()=>run(async()=>{await keepBrand({colors:old});redraw();}));})})))),
-    field('Font for new text',font)];
+    field('Font for new text',font),
+    h('div',{class:'field'},'Use this on your other devices',h('div',{class:'two'},h('button',{onClick:()=>run(sendBrand)},'Send brand file'),h('label',{class:'btn'},'Load brand file',loader))),
+    h('p',{class:'note'},'The file holds your logo, colors, font and templates. Send it to your other device, then load it there.')];
 };
+// The brand file carries templates too, with the pictures they use.
+async function sendBrand(){
+  const list=await get('projects','templates')||[];if(!brand.logo&&!brand.colors.length&&!brand.font&&!list.length)throw Error('Add a logo, a color or a template first.');
+  const assets={};for(const t of list)for(const k of new Set(photoKeys(t.doc)))if(!assets[k]){const b=await get('assets',k);if(!b)throw Error('A picture in the template '+t.name+' is missing from this device.');assets[k]=await dataURL(b);}
+  const file=new File([JSON.stringify({format:'icp-brand',version:1,brand:{logo:brand.logo?await dataURL(brand.logo):null,colors:brand.colors,font:brand.font},templates:list.map(({name,doc,created,thumbnail})=>({name,doc,created,thumbnail})),assets})],'Composer brand.json',{type:'application/json'});
+  if(!canShare(file)){await saveFile(file);return toast('Brand file saved. Load it on your other device under Brand.');}
+  // Building the file can outlast the tap that allows sharing, so offer the tap again.
+  const go=()=>navigator.share({files:[file]});
+  try{await go();}catch(e){if(e.name==='AbortError')return;if(e.name==='NotAllowedError')toast('Your brand file is ready.','Send',()=>go().catch(()=>{}),20000);else{await saveFile(file);toast('Brand file saved.');}}
+}
+async function loadBrand(f){
+  if(f.size>400e6)throw Error('That file is too big to open here.');let p;try{p=JSON.parse(await f.text());}catch{}
+  if(p?.format!=='icp-brand'||p.version!==1||!p.brand||!Array.isArray(p.templates)||!p.assets||typeof p.assets!=='object')throw Error('That is not a brand file. Make one under Brand on your other device.');
+  let logo=null;if(p.brand.logo){if(typeof p.brand.logo!=='string'||!inline.test(p.brand.logo))throw Error('The logo in that file is damaged.');logo=toBlob(p.brand.logo);await decode(logo);}
+  const have=await get('projects','templates')||[],add=[];
+  for(const t of p.templates){if(!t||typeof t.name!=='string'||!t.doc||have.some(o=>o.name===t.name&&o.created===t.created))continue;if(have.length+add.length>=MAXT)break;const u=await unpack(t.doc,p.assets);await u.store();add.push({id:id(),name:t.name.slice(0,60),doc:u.doc,created:Number.isFinite(t.created)?t.created:Date.now(),thumbnail:/^data:image\/(webp|png|jpeg);base64,/.test(t.thumbnail||'')?t.thumbnail:''});}
+  if(add.length)await put('projects','templates',[...add,...have]);
+  const old={...brand},colors=(Array.isArray(p.brand.colors)?p.brand.colors:[]).filter(x=>/^#[0-9a-f]{6}$/i.test(x)).slice(0,6);
+  await keepBrand({logo:logo||brand.logo,colors:colors.length?colors:brand.colors,font:Object.hasOwn(fonts,p.brand.font)?p.brand.font:brand.font});forget('brand-logo');brandAsset='';redraw();
+  toast('Brand loaded'+(add.length?' with '+add.length+(add.length===1?' template.':' templates.'):'.'),'Undo brand',()=>run(async()=>{await keepBrand(old);forget('brand-logo');brandAsset='';redraw();}));
+}
 let brandAsset='';
 async function addLogo(){
   room();if(!brandAsset||!bitmaps.has(brandAsset)){brandAsset=(await takeIn(brand.logo,'Logo')).key;keptStickers.add(brandAsset);}
   add(logoLayer(bitmaps.get(brandAsset),brandAsset,scene.width,scene.height));await persist();
+}
+
+// A new photo in the exact place and style of an old one.
+function swapIn(p,old,doc){
+  const [w,hh]=layerSize(old),l=cover(p,0,0,w*old.scale,hh*old.scale,doc);
+  for(const k of ['x','y','angle','flip','flipY','opacity','locked','round','photoBorder','shadow','adjust','blend'])if(old[k]!=null)l[k]=clone(old[k]);return l;
 }
 
 /* ---------- many pictures at once ---------- */
@@ -681,21 +713,34 @@ const everySize=()=>sizes.map(([n,w,hh])=>{
   const covers=l=>{if(!isPhoto(l)||!bitmaps.has(l.asset))return false;const [a,b]=layerBox(l);return a>=scene.width*.9&&b>=scene.height*.9;};
   const smart=scene.layers.some(covers)||!mainPhoto();return {name:n,doc:reframe(scene,w,hh,smart?'smart':'fit',covers)};
 });
+// A photo with no camera date shows the date typed in by hand, or none at all.
+function stampDate(taken){
+  if(bulk.date==='off')return '';const [y,m,d]=(bulk.spare||'').split('-').map(Number),when=taken||(y&&m&&d?new Date(y,m-1,d):null);if(!when||isNaN(when))return '';
+  return new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',year:'numeric',...(bulk.date==='time'&&taken?{hour:'numeric',minute:'2-digit'}:{})}).format(when);
+}
+// The words sit in the chosen corner, or across from the logo when there is one, and shrink to fit beside it.
+function stampLayer(words,W,H,logoWide){
+  const side=Math.min(W,H),m=side*.035,left=(bulk.corner[1]==='l')!==!!logoWide,up=bulk.corner[0]==='t',room=W-2*m-(logoWide?logoWide+m:0);
+  const l={...base('Job stamp'),text:{...textDefaults,value:words,font:brand.font||'clean',bold:true,size:Math.round(cap(side*.036,10,160)),align:left?'left':'right',plate:'box',plateColor:'#16181a',leading:124}};
+  const [w,hh]=textSize(l.text);l.scale=Math.min(1,room/w);const a=w*l.scale/2+m,b=hh*l.scale/2+m;l.x=(left?a:W-a)/W;l.y=(up?b:H-b)/H;return l;
+}
 function photoDoc(p){
   const W=p.im.width,H=p.im.height;
-  if(bulk.what==='logo'){const d=blank(W,H),lg=bitmaps.get('brand-logo');d.layers=[cover(p,0,0,W,H,d),logoLayer(lg,'brand-logo',W,H,bulk)];return d;}
+  if(bulk.what==='stamp'){
+    const d=blank(W,H),lg=bulk.logo&&bitmaps.get('brand-logo');d.layers=[cover(p,0,0,W,H,d)];if(lg)d.layers.push(logoLayer(lg,'brand-logo',W,H,bulk));
+    const words=[bulk.job.trim(),stampDate(p.date)].filter(Boolean).join('\n');if(words)d.layers.push(stampLayer(words,W,H,lg&&layerSize(d.layers[1])[0]*d.layers[1].scale));return d;
+  }
   const main=mainPhoto(),src=clone(scene),i=main?scene.layers.indexOf(main):0,own=bulk.shape==='own';if(main)src.layers.splice(i,1);
   const d=own?reframe(src,W,H,'smart',()=>false):src;let l;
-  if(own||!main)l=cover(p,0,0,d.width,d.height,d);
-  else{const [w,hh]=layerSize(main);l=cover(p,0,0,w*main.scale,hh*main.scale,d);for(const k of ['x','y','angle','flip','flipY','round','photoBorder','shadow'])if(main[k]!=null)l[k]=clone(main[k]);}
-  if(main){l.opacity=main.opacity;for(const k of ['adjust','blend'])if(main[k])l[k]=clone(main[k]);}
+  if(own||!main){l=cover(p,0,0,d.width,d.height,d);if(main){l.opacity=main.opacity;for(const k of ['adjust','blend'])if(main[k])l[k]=clone(main[k]);}}
+  else l=swapIn(p,main,d);
   d.layers.splice(i,0,l);return d;
 }
 // Batch photos live in memory only while they are being worked on, and are never saved on the device.
 async function borrow(file){
   if(file.size>120e6)throw Error(file.name+' is over 120 MB.');
   const im=await decode(file),W=im.naturalWidth,H=im.naturalHeight,q=Math.min(1,3200/Math.max(W,H),Math.sqrt(8.5e6/(W*H))),cv=plane(W*q,H*q),x=cv.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(im,0,0,cv.width,cv.height);
-  const key='bulk-'+id();bitmaps.set(key,cv);return {key,im:cv,name:file.name.replace(/\.\w+$/,'')||'Photo'};
+  const key='bulk-'+id();bitmaps.set(key,cv);return {key,im:cv,date:await photoDate(file),name:file.name.replace(/\.\w+$/,'')||'Photo'};
 }
 const giveBack=p=>{if(p){forget(p.key);p.im.width=p.im.height=1;}};
 async function toFile(doc,name,type,q){
@@ -707,7 +752,8 @@ const canShareAll=f=>{try{return !hosted&&!!navigator.share&&navigator.canShare?
 function bulkStale(){if(!bulk)return;bulk.out=[];bulkBar();}
 function bulkBar(){
   const n=bulk.mode==='sizes'?bulk.on.size:bulk.files.length,made=bulk.out.length,share=made&&canShareAll(bulk.out);
-  $('bulkMake').hidden=!!made;$('bulkMake').disabled=!n||bulk.busy;$('bulkMake').textContent=n===1?'Make 1 picture':'Make '+n+' pictures';
+  const blankStamp=bulk.mode==='photos'&&bulk.what==='stamp'&&!(bulk.logo&&brand.logo)&&!bulk.job.trim()&&bulk.date==='off';
+  $('bulkMake').hidden=!!made;$('bulkMake').disabled=!n||bulk.busy||blankStamp;$('bulkMake').textContent=n===1?'Make 1 picture':'Make '+n+' pictures';
   $('bulkSave').hidden=!made;$('bulkSave').classList.toggle('go',!share);$('bulkShare').hidden=!share;$('bulkPick').disabled=!!bulk.busy;
   if(!bulk.busy)$('bulkInfo').textContent=made?made+(made===1?' picture':' pictures')+' ready, '+mb(bulk.out.reduce((t,f)=>t+f.size,0))+'.'+(bulk.missed.length?' Could not open: '+bulk.missed.join(', ')+'.':''):bulk.note||'';
 }
@@ -719,16 +765,22 @@ function bulkControls(){
   const b=bulk,range=(label,k,lo,hi)=>{const r=h('input',{type:'range',min:String(lo),max:String(hi),'aria-label':label}),o=h('output',{},b[k]+'%');r.value=b[k];r.oninput=()=>{b[k]=+r.value;o.textContent=b[k]+'%';bulkProof();};return h('label',{class:'slide'},h('span',{},label),r,o);};
   const pick=(label,opts,k)=>h('div',{class:'seg',role:'group','aria-label':label},opts.map(([v,t])=>{const x=h('button',{onClick:()=>{b[k]=v;bulkControls();bulkProof();}},t);pressed(x,b[k]===v);return x;}));
   const has=scene.layers.length>0;
+  const jobBox=()=>{const e=h('input',{maxlength:'80',autocomplete:'off',placeholder:'2026-43 Wesco Irving TX'});e.value=b.job;e.oninput=()=>{b.job=e.value;bulkProof();};return e;};
+  const spareBox=()=>{const e=h('input',{type:'date'});e.value=b.spare;e.onchange=()=>{b.spare=e.value;bulkProof();};return e;};
   $('bulkOpts').replaceChildren(...(b.mode==='sizes'?[]:[
-    brand.logo&&has&&pick('What to add',[['logo','My logo'],['design','This design']],'what'),
-    b.what==='logo'&&pick('Corner',corner4,'corner'),b.what==='logo'&&range('Logo size','size',8,50),b.what==='logo'&&range('Strength','strength',20,100),
+    has&&pick('What to add',[['stamp','Logo, job and date'],['design','This design']],'what'),
+    b.what==='stamp'&&field('Job name',jobBox()),
+    b.what==='stamp'&&pick('Date',[['off','No date'],['day','Date'],['time','Date and time']],'date'),
+    b.what==='stamp'&&b.date!=='off'&&b.undated>0&&field(b.undated===b.files.length?'These photos carry no date. Set one, or leave it off':b.undated+(b.undated===1?' photo carries':' photos carry')+' no date. Set one, or leave it off',spareBox()),
+    b.what==='stamp'&&brand.logo&&pick('Logo',[[true,'My logo'],[false,'No logo']],'logo'),
+    b.what==='stamp'&&pick(b.logo&&brand.logo?'Logo corner':'Corner',corner4,'corner'),b.what==='stamp'&&b.logo&&brand.logo&&range('Logo size','size',8,50),b.what==='stamp'&&b.logo&&brand.logo&&range('Strength','strength',20,100),
     b.what==='design'&&pick('Picture shape',[['own','Keep each photo’s shape'],['canvas','Match this design']],'shape'),
     b.what==='design'&&h('p',{class:'note'},mainPhoto()?'Your new photos take the place of the main photo. Everything else stays.':'Your new photos go behind everything in this design.')
   ].filter(Boolean)));
 }
 function openBulk(mode,what='design'){
   if(!ready||busy)return;if($('out').open)$('out').close();
-  bulk={mode,what:mode==='photos'&&!scene.layers.length?'logo':what,shape:'own',corner:'br',size:22,strength:100,files:[],first:null,out:[],missed:[],note:'',on:new Set(),busy:false};
+  bulk={mode,what:mode==='photos'&&!scene.layers.length?'stamp':what,logo:!!brand.logo,job:what==='stamp'?brand.job:'',date:'day',spare:'',undated:0,shape:'own',corner:'br',size:22,strength:100,files:[],first:null,out:[],missed:[],note:'',on:new Set(),busy:false};
   $('bulkTitle').textContent=mode==='sizes'?'Every size at once':'Many photos at once';$('bulkPick').hidden=$('bulkStage').hidden=mode==='sizes';$('bulkGrid').hidden=mode!=='sizes';
   if(mode==='sizes'){
     bulk.docs=everySize();bulk.docs.forEach(d=>bulk.on.add(d.name));bulk.note='Tap a size to leave it out.';
@@ -739,19 +791,21 @@ function openBulk(mode,what='design'){
 $('bulk').addEventListener('close',()=>{if(bulk){bulk.stop=true;giveBack(bulk.first);bulk=null;}forget('brand-logo');$('bulkGrid').replaceChildren();});
 $('bulkFiles').onchange=e=>{const all=[...e.target.files],f=all.slice(0,BULK),b=bulk;e.target.value='';if(!b||!f.length)return;run(async()=>{
   b.busy=true;$('bulkInfo').textContent='Opening…';bulkBar();let first=null,bad='';
-  try{await brandLogo();first=await borrow(f[0]);}catch(x){bad=x.message;}
+  let undated=0;
+  try{await brandLogo();first=await borrow(f[0]);for(const x of f)if(!await photoDate(x))undated++;}catch(x){bad=x.message;}
   b.busy=false;if(bulk!==b)return giveBack(first);
   if(bad){bulkBar();throw Error(bad);}
-  giveBack(b.first);b.first=first;b.files=f;b.missed=[];b.note=f.length+(f.length===1?' photo':' photos')+' picked.'+(all.length>BULK?' Only the first '+BULK+' are used at a time.':'')+' Saved copies leave out the photo’s date and location.';$('bulkPick').firstChild.textContent='Pick different photos';bulkProof();});};
+  giveBack(b.first);b.first=first;b.files=f;b.undated=undated;b.missed=[];b.note=f.length+(f.length===1?' photo':' photos')+' picked.'+(all.length>BULK?' Only the first '+BULK+' are used at a time.':'')+' Saved copies leave out the photo’s date and location.';$('bulkPick').firstChild.textContent='Pick different photos';bulkControls();bulkProof();});};
 $('bulkMake').onclick=()=>run(async()=>{
   const b=bulk,out=[],missed=[],names=new Set(),uniq=n=>{let k=n,i=2;while(names.has(k))k=n+' '+i++;names.add(k);return k;};b.busy=true;bulkBar();$('bulkOpts').inert=true;
+  const job=b.what==='stamp'?b.job.trim():'';if(job&&job!==brand.job)await keepBrand({job}).catch(()=>{});
   try{
     if(b.mode==='sizes'){
       const list=b.docs.filter(d=>b.on.has(d.name));
       for(const [i,d] of list.entries()){$('bulkInfo').textContent='Making '+(i+1)+' of '+list.length+'…';await new Promise(r=>setTimeout(r));if(b.stop)return;out.push(await toFile(d.doc,fileName()+' '+d.name,fmt,+$('outQ').value/100));}
     }else for(const [i,f] of b.files.entries()){
       $('bulkInfo').textContent='Making '+(i+1)+' of '+b.files.length+'…';await new Promise(r=>setTimeout(r));if(b.stop)return;
-      let p=null;try{p=await borrow(f);if(b.stop)return;out.push(await toFile(photoDoc(p),uniq(p.name+(b.what==='logo'?' logo':' design')),'jpeg',.92));}catch{missed.push(f.name);}finally{giveBack(p);}
+      let p=null;try{p=await borrow(f);if(b.stop)return;out.push(await toFile(photoDoc(p),uniq(job?job+' '+String(i+1).padStart(2,'0'):p.name+(b.what==='stamp'?' stamped':' design')),'jpeg',.92));}catch{missed.push(f.name);}finally{giveBack(p);}
     }
     if(!b.stop){b.out=out;b.missed=missed;if(!out.length)throw Error('None of those photos could be opened.');}
   }finally{b.busy=false;$('bulkOpts').inert=false;if(bulk===b)bulkBar();}
@@ -798,7 +852,7 @@ $('openProjects').onclick=$('doc').onclick=()=>{if(!ready||busy)return;openCard=
 function syncNow(){$('name').value=customName(scene);$('name').placeholder=titleOf(scene);versions().catch(()=>{});}
 $('name').oninput=()=>{scene.name=$('name').value.trim();syncBars();schedule();};$('name').onchange=()=>persist().then(library).catch(saveFailed);
 async function versions(){
-  const key='versions:'+scene.id,list=await get('projects',key)||[];$('saveVersion').disabled=list.length>=12||!scene.layers.length;
+  const key='versions:'+scene.id,list=await get('projects',key)||[];$('saveVersion').disabled=list.length>=12||!scene.layers.length;$('saveTemplate').disabled=!scene.layers.length;
   $('versions').replaceChildren(...list.map(v=>h('div',{class:'ver'},h('img',{src:v.thumbnail,alt:''}),h('div',{},v.name,h('small',{},new Intl.DateTimeFormat(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}).format(v.created))),
     h('button',{onClick:()=>run(async()=>{await openCopy(v.doc,v.name);$('projects').close();toast('Opened as a new project. Nothing was replaced.');})},'Open'),
     h('button',{class:'ic','aria-label':'Delete version '+v.name,onClick:()=>run(async()=>{const now=await get('projects',key)||[];await put('projects',key,now.filter(x=>x.created!==v.created));await versions();toast('Deleted '+v.name+'.','Undo',()=>run(async()=>{await put('projects',key,now);await versions();}));})},icon('trash')))));
@@ -838,16 +892,22 @@ function cleanLayer(v,key){
   if(v.adjust)l.adjust=Object.fromEntries(Object.keys(adjustKeys).filter(a=>Number.isFinite(v.adjust[a])).map(a=>[a,cap(Math.round(v.adjust[a]),-100,100)]));
   return l;
 }
+const toBlob=raw=>{const [head,body]=raw.split(',');return new Blob([Uint8Array.from(atob(body),ch=>ch.charCodeAt(0))],{type:head.slice(5,head.indexOf(';'))});};
+// Checks a design that came from a file. Nothing is kept until store() runs.
+async function unpack(rec,assets){
+  if(!rec||!assets||typeof assets!=='object'||!Array.isArray(rec.layers)||rec.layers.length>MAX||![rec.width,rec.height].every(n=>Number.isInteger(n)&&n>=1&&n<=6000)||rec.width*rec.height>28e6)throw Error('That file is not a Composer backup.');
+  const ids=new Map(),key=k=>{if(typeof k!=='string'||!Object.hasOwn(assets,k)||!inline.test(assets[k]))throw Error('That backup is missing a picture.');if(!ids.has(k))ids.set(k,id());return ids.get(k);};
+  const doc={...blank(rec.width,rec.height),name:String(rec.name||'').slice(0,100)};doc.layers=rec.layers.map(v=>cleanLayer(v,key));if(validFrame(rec.frame))doc.frame={...rec.frame};if(validBg(rec.bg))doc.bg={...rec.bg};
+  const ready2=[];for(const [from,to] of ids){const b=toBlob(assets[from]);await decode(b);ready2.push([to,b]);}
+  return {doc,store:async()=>{for(const [k,b] of ready2)await put('assets',k,b);}};
+}
 $('restore').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)run(async()=>{
   if(f.size>250e6)throw Error('That backup is too big to open here.');let p;try{p=JSON.parse(await f.text());}catch{throw Error('That file is not a Composer backup.');}
   let rec,assets;
   if(p?.format==='icp-project'&&p.version===1){rec=p.scene;assets=p.assets;}
   else if(Array.isArray(p?.L)&&p.L.length===2&&p.w&&p.h){assets={};rec={name:'Restored classic project',width:p.w,height:p.h,layers:p.L.filter(Boolean).map((a,i)=>{assets['c'+i]=a.src;return {asset:'c'+i,name:'Classic layer',x:a.x/p.w,y:a.y/p.h,scale:a.scale,angle:a.angle,opacity:a.opacity,flip:a.fx,flipY:a.fy,hidden:!!a.hidden};})};}
-  if(!rec||!assets||typeof assets!=='object'||!Array.isArray(rec.layers)||rec.layers.length>MAX||![rec.width,rec.height].every(n=>Number.isInteger(n)&&n>=1&&n<=6000)||rec.width*rec.height>28e6)throw Error('That file is not a Composer backup.');
-  const ids=new Map(),key=k=>{if(typeof k!=='string'||!Object.hasOwn(assets,k)||!inline.test(assets[k]))throw Error('That backup is missing a picture.');if(!ids.has(k))ids.set(k,id());return ids.get(k);};
-  const doc={...blank(rec.width,rec.height),name:String(rec.name||'').slice(0,100)};doc.layers=rec.layers.map(v=>cleanLayer(v,key));if(validFrame(rec.frame))doc.frame={...rec.frame};if(validBg(rec.bg))doc.bg={...rec.bg};
-  await persist();const ready2=[];for(const [from,to] of ids){const raw=assets[from],[head,body]=raw.split(',');const b=new Blob([Uint8Array.from(atob(body),ch=>ch.charCodeAt(0))],{type:head.slice(5,head.indexOf(';'))});await decode(b);ready2.push([to,b]);}
-  for(const [k,b] of ready2)await put('assets',k,b);await openProject(doc);await persist();$('projects').close();toast('Backup restored as its own project.');});};
+  if(p?.format==='icp-brand')throw Error('That is a brand file. Load it under Brand.');
+  const u=await unpack(rec,assets);await persist();await u.store();await openProject(u.doc);await persist();$('projects').close();toast('Backup restored as its own project.');});};
 
 /* ---------- new project ---------- */
 const T=(name,value,x,y,size,o={})=>({...base(name,x,y),text:{...textDefaults,value,size,...o}});
@@ -876,9 +936,34 @@ function openStart(){
       const b=h('button',{onClick:()=>{if(!max)return run(async()=>begin(await make()));$('images').multiple=max>1;pickPhotos(async f=>begin(await make(f)));$('images').multiple=true;}},cv,h('span',{},n,h('small',{},s)));return b;}));
     $('blanks').append(...sizes.map(([n,w,hh])=>h('button',{onClick:()=>run(()=>begin(blank(w,hh)))},h('i',{style:{width:44*Math.min(1,w/hh)+'px',height:44*Math.min(1,hh/w)+'px'}}),n,h('small',{},w+' × '+hh))));
   }
-  $('start').showModal();
+  showTemplates().catch(()=>{});$('start').showModal();
 }
 $('newProject').onclick=$('emptyNew').onclick=openStart;
+
+/* ---------- templates ---------- */
+// Kept as one list beside the projects. Pictures they use are counted as in use, so clearing storage leaves them alone.
+const MAXT=30,slotsOf=doc=>doc.layers.filter(l=>{if(!isPhoto(l)||l.hidden||!bitmaps.has(l.asset))return false;const [w,hh]=layerBox(l);return w*hh/doc.width/doc.height>=.12;}).sort((a,b)=>Math.abs(a.y-b.y)>.08?a.y-b.y:a.x-b.x);
+$('saveTemplate').onclick=()=>run(async()=>{
+  const list=await get('projects','templates')||[];if(list.length>=MAXT)throw Error('You have '+MAXT+' templates. Delete one under New project first.');
+  const doc=clone(scene);for(const k of ['number','name','updated','thumbnail','finishedAt'])delete doc[k];const slots=slotsOf(doc).length;
+  let name=(customName(scene)||'Template '+(list.length+1)).slice(0,60),n=2;const plain=name;while(list.some(t=>t.name===name))name=plain+' '+n++;
+  await persist();await put('projects','templates',[{id:id(),name,doc,slots,thumbnail:thumb(),created:Date.now()},...list]);toast('Saved the template '+name+'. Find it under New project.');});
+async function useTemplate(t,files=[]){
+  await begin({...clone(t.doc),id:id(),name:''});if(!files.length)return;
+  const slots=slotsOf(scene),n=Math.min(files.length,slots.length);
+  for(let i=0;i<n;i++){const p=await takeIn(files[i],files[i].name),j=scene.layers.indexOf(slots[i]);scene.layers[j]=swapIn(p,slots[i],scene);}
+  changed();await persist();if(n<slots.length)toast('Filled '+n+' of '+slots.length+' photos. Tap an old one and use Replace for the rest.');
+}
+async function showTemplates(){
+  const list=await get('projects','templates')||[];$('templatesHead').hidden=$('templates').hidden=!list.length;
+  $('templates').replaceChildren(...list.map(t=>{
+    const n=t.slots??t.doc.layers.filter(l=>isPhoto(l)&&!l.hidden).length,pic=t.thumbnail?h('img',{src:t.thumbnail,alt:''}):icon('photo');
+    const start=()=>{if(!n)return run(()=>useTemplate(t));$('images').multiple=n>1;pickPhotos(f=>useTemplate(t,f));$('images').multiple=true;};
+    return h('div',{class:'card'},h('button',{class:'pic','aria-label':'Use '+t.name,onClick:start},pic),h('b',{},t.name,h('small',{},n?'Pick '+n+(n===1?' new photo':' new photos'):'Ready to edit')),
+      h('button',{class:'ic','aria-label':'Delete template '+t.name,onClick:()=>run(async()=>{const now=await get('projects','templates')||[];await put('projects','templates',now.filter(x=>x.id!==t.id));await showTemplates();toast('Deleted '+t.name+'.','Undo',()=>run(async()=>{await put('projects','templates',now);await showTemplates();}));})},icon('trash')),
+      n>0&&h('div',{class:'more'},h('button',{onClick:()=>run(()=>useTemplate(t))},'Open with these photos')));
+  }));
+}
 
 /* ---------- stickers ---------- */
 let shelf='emoji',iconStyle='fill',emojiStyle='',stickerMax=40,meme=null,sheets=null,sheetUrls=[],stickerQ='',stickerCat='',caption=true;const stickerKeys=new Map(),sheetIm=new Map();
@@ -953,7 +1038,7 @@ const animate=createAnimate({getScene:()=>scene,render,paintBackground,download:
 syncBars();openTray('');
 await Promise.race([fontsReady,new Promise(r=>setTimeout(r,2500))]);fontsReady.then(()=>{thumbs.clear();queueDraw();paintLayers();});
 try{
-  const b=await get('projects','brand').catch(()=>null);if(b)brand={logo:b.logo instanceof Blob?b.logo:null,colors:(Array.isArray(b.colors)?b.colors:[]).filter(x=>/^#[0-9a-f]{6}$/i.test(x)).slice(0,6),font:Object.hasOwn(fonts,b.font)?b.font:''};
+  const b=await get('projects','brand').catch(()=>null);if(b)brand={logo:b.logo instanceof Blob?b.logo:null,colors:(Array.isArray(b.colors)?b.colors:[]).filter(x=>/^#[0-9a-f]{6}$/i.test(x)).slice(0,6),font:Object.hasOwn(fonts,b.font)?b.font:'',job:typeof b.job==='string'?b.job.slice(0,80):''};
   const now=await get('projects','active'),p=now&&await get('projects',now);ready=true;
   if(p)await openProject(p);else if(!(await records()).length){await openProject(await sample());await persist();}else await openProject(blank());
 }catch(e){ready=true;sync();toast(e.message||'This browser is blocking storage, so nothing will be saved. Use a regular window.');saved('Not saved');}

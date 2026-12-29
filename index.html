@@ -34,7 +34,7 @@
 
 <dialog id="projects" class="sheet" aria-labelledby="projTitle"><div class="bar"><h2 id="projTitle">Projects</h2><button data-close class="ic" aria-label="Close"></button></div><div class="pad">
   <div class="now"><label>Name of this project<input id="name" maxlength="100" autocomplete="off"></label>
-    <div class="btns"><button id="saveVersion">Save a version</button><button id="backup">Back up this project</button></div><div id="versions"></div></div>
+    <div class="btns"><button id="saveVersion">Save a version</button><button id="saveTemplate">Save as template</button><button id="backup">Back up this project</button></div><div id="versions"></div></div>
   <div class="split"><h3>Your projects</h3><button id="newProject" class="go">New project</button></div>
   <input id="projectSearch" type="search" placeholder="Search projects" aria-label="Search projects">
   <div id="projectGrid"></div><p id="projectEmpty" class="note" hidden></p><button id="projectMore" hidden>Show more</button>
@@ -45,7 +45,7 @@
 </div></dialog>
 
 <dialog id="start" class="sheet" aria-labelledby="startTitle"><div class="bar"><h2 id="startTitle">New project</h2><button data-close class="ic" aria-label="Close"></button></div><div class="pad">
-  <h3>Quick layouts</h3><div id="starters"></div><h3>Blank canvas</h3><div id="blanks"></div></div></dialog>
+  <h3 id="templatesHead" hidden>Your templates</h3><div id="templates" hidden></div><h3>Quick layouts</h3><div id="starters"></div><h3>Blank canvas</h3><div id="blanks"></div></div></dialog>
 
 <dialog id="resize" class="sheet small" aria-labelledby="sizeTitle"><div class="bar"><h2 id="sizeTitle">Canvas size</h2><button data-close class="ic" aria-label="Close"></button></div><div class="pad">
   <div class="proof"><canvas id="sizeProof"></canvas></div><div id="sizePresets" class="scroller"></div>
