@@ -11,6 +11,7 @@ A layered photo, meme and before-and-after editor for the phone. Everything runs
 - **Brand** (bottom bar): one logo, up to six colors and a font, kept on this device under the `brand` key in the `projects` store. It is not part of a project backup.
 - **Many photos at once** (Brand or Export): stamps the logo, or this design, on up to 30 photos. The photos stay in memory only.
 - **Draw**: pen, arrow, line, circle, box and notes on top of the picture. Every mark stays a layer that can be moved, recolored or deleted.
+- **Hide** (photo): blur, blocks or a solid cover over plates, faces and paperwork. Spots are part of the photo layer and are burned into exports. Project backups still hold the original photo.
 - **Every size at once** (Export): makes each canvas size in one go, in the file type picked in Export.
 - **Curve** (text): bends words into an arch, smile or circle. Side handles on a shape stretch it one way at a time.
 

@@ -71,6 +71,13 @@
   <canvas id="cropView" aria-label="Drag the corners or the middle to set the crop"></canvas><div id="cropRatios" class="scroller"></div>
   <div class="btns end"><button id="cropReset">Reset</button><button id="cropApply" class="go">Crop</button></div></div></dialog>
 
+<dialog id="hide" class="sheet small" aria-labelledby="hideTitle"><div class="bar"><h2 id="hideTitle">Hide something</h2><button data-close class="ic" aria-label="Cancel"></button></div><div class="pad">
+  <div id="hideStage"><canvas id="hideView" aria-label="Drag a box over anything you want hidden"></canvas><button id="hideFit" class="chip" hidden>Fit</button></div><p id="hideNote" class="note" role="status"></p>
+  <div class="seg" id="hideStyle" role="group" aria-label="How to hide it"><button data-v="blur">Blur</button><button data-v="blocks">Blocks</button><button data-v="solid">Solid</button></div>
+  <div class="seg" id="hideShape" role="group" aria-label="Spot shape"><button data-v="box">Box</button><button data-v="oval">Oval</button></div>
+  <label id="hideStrengthRow" class="slide"><span>Strength</span><input id="hideStrength" type="range" min="0" max="100"><span></span></label>
+  <div class="btns end"><button id="hideRemove">Remove spot</button><button id="hideApply" class="go">Done</button></div></div></dialog>
+
 <dialog id="cutDialog" class="sheet small" aria-labelledby="cutTitle"><div class="bar"><h2 id="cutTitle">Cut out</h2><button id="cutCancel" class="ic" aria-label="Cancel"></button></div><div class="pad">
   <p class="note">Draw a loose circle around the subject, then tap Find subject. Fix misses with the brushes.</p>
   <canvas id="cutPreview" aria-label="Draw around the subject, or paint to fix the edge"></canvas><p id="cutStatus" class="info" role="status"></p>

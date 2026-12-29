@@ -47,19 +47,40 @@ function soften(cv,amount){
   while(cur.width*2<cv.width){const n=plane(cur.width*2,cur.height*2),g=n.getContext('2d');g.imageSmoothingQuality='high';g.drawImage(cur,0,0,n.width,n.height);cur=n;}
   const g=cv.getContext('2d');g.clearRect(0,0,cv.width,cv.height);g.imageSmoothingQuality='high';g.drawImage(cur,0,0,cv.width,cv.height);
 }
+// Hidden spots belong to the photo, as fractions of the whole uncropped picture, so they follow every move, crop and resize.
+export const validHides=a=>Array.isArray(a)&&a.length>0&&a.length<=40&&a.every(s=>s&&[s.x,s.y,s.w,s.h].every(n=>Number.isFinite(n)&&n>=0&&n<=1)&&s.w>0&&s.h>0&&['blur','blocks','solid'].includes(s.style)&&typeof s.oval==='boolean'&&Number.isInteger(s.strength)&&s.strength>=0&&s.strength<=100);
+// The spot is averaged down to a few cells and the original pixels are cleared first, so nothing underneath is left in an export.
+export function paintHides(g,cv,hides,c={x:0,y:0,w:1,h:1}){
+  const W=cv.width,H=cv.height;
+  for(const s of hides){
+    const fx=(s.x-c.x)/c.w*W,fy=(s.y-c.y)/c.h*H,fw=s.w/c.w*W,fh=s.h/c.h*H;
+    const x=Math.max(0,Math.floor(fx)),y=Math.max(0,Math.floor(fy)),w=Math.min(W,Math.ceil(fx+fw))-x,h=Math.min(H,Math.ceil(fy+fh))-y;if(w<=0||h<=0)continue;
+    let cur=null;
+    if(s.style!=='solid'){
+      const cell=Math.max(1,Math.min(fw,fh)/(4.5-3*s.strength/100)),nw=Math.max(1,Math.round(w/cell)),nh=Math.max(1,Math.round(h/cell));
+      cur=plane(w,h);cur.getContext('2d').drawImage(cv,x,y,w,h,0,0,w,h);
+      while(cur.width>nw||cur.height>nh){const n=plane(Math.max(nw,Math.ceil(cur.width/2)),Math.max(nh,Math.ceil(cur.height/2)));n.getContext('2d').drawImage(cur,0,0,n.width,n.height);cur=n;}
+      if(s.style==='blur')while(cur.width*2<w||cur.height*2<h){const n=plane(Math.min(w,cur.width*2),Math.min(h,cur.height*2)),k=n.getContext('2d');k.imageSmoothingQuality='high';k.drawImage(cur,0,0,n.width,n.height);cur=n;}
+    }
+    g.save();g.beginPath();if(s.oval)g.ellipse(fx+fw/2,fy+fh/2,fw/2,fh/2,0,0,2*Math.PI);else g.rect(x,y,w,h);g.clip();g.clearRect(x,y,w,h);
+    if(cur){g.imageSmoothingEnabled=s.style==='blur';g.imageSmoothingQuality='high';g.drawImage(cur,x,y,w,h);}else{g.fillStyle='#16181a';g.fillRect(x,y,w,h);}
+    g.restore();
+  }
+}
 let draft=false;
 export const setDraft=v=>{draft=v;};
 // Crop, color, rounded corners and border become one canvas, so shadows follow the finished edge.
 export function bakePhoto(l){
   const im=full(l);if(!im)return null;
   const border=l.photoBorder?.on;
-  if(!active(l.adjust)&&!l.crop&&!l.round&&!border)return im;
-  const key=JSON.stringify([l.asset,l.mask,l.feather,l.adjust,l.crop,l.round,border&&l.photoBorder]);
+  if(!active(l.adjust)&&!l.crop&&!l.round&&!border&&!l.hides?.length)return im;
+  const key=JSON.stringify([l.asset,l.mask,l.feather,l.adjust,l.crop,l.round,border&&l.photoBorder,l.hides]);
   const hit=baked.get(key);
   if(hit){baked.delete(key);baked.set(key,hit);return hit;}
   const c=cropOf(l),q=draft?Math.min(1,900/Math.max(im.width*c.w,im.height*c.h)):1;
   const cv=plane(im.width*c.w*q,im.height*c.h*q),g=cv.getContext('2d',{willReadFrequently:active(l.adjust)}),w=cv.width,h=cv.height;
   g.drawImage(im,im.width*c.x,im.height*c.y,im.width*c.w,im.height*c.h,0,0,w,h);
+  if(l.hides?.length)paintHides(g,cv,l.hides,c);
   if(active(l.adjust)){if(l.adjust.blur)soften(cv,l.adjust.blur);tune(cv,l.adjust);}
   const side=Math.min(w,h),r=side*(l.round||0)/100;
   if(border){

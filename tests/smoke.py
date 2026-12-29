@@ -111,6 +111,22 @@ with sync_playwright() as p:
     T('touchEnd',[]);ok('two fingers zoom, not draw',len(doc()['layers'])==n+5 and pg.is_visible('#unzoom'));pg.click('#unzoom')
     pg.click('#tray >> text="Add a note"');pg.keyboard.type('Bad bolt');e=doc()['layers'][-1];ok('note',e['text']['value']=='Bad bolt' and e['text']['plate']=='box',e.get('text'));pg.click('#done')
     pg.touchscreen.tap(*at(.7,.45));ok('a mark can be picked after',pg.inner_text('#what')=='Box',pg.inner_text('#what'));pg.click('#done')
+    # hide something: left half white, right half black stripes would average to gray
+    st=Image.new('RGB',(1200,900),'white')
+    for i in range(0,1200,20):st.paste((0,0,0),(i,0,i+10,900))
+    f=io.BytesIO();st.save(f,'PNG');stripes=dict(name='plate.png',mimeType='image/png',buffer=f.getvalue())
+    spread=lambda x0,y0,x1,y1:pg.evaluate("([a,b,c,d])=>{const g=document.querySelector('#stage').getContext('2d').getImageData(a,b,c-a,d-b).data;let lo=255,hi=0;for(let i=0;i<g.length;i+=4){lo=Math.min(lo,g[i]);hi=Math.max(hi,g[i])}return hi-lo}",[x0,y0,x1,y1])
+    start('Meme',[stripes]);pg.click('#layersBtn');pg.click('#layerList [aria-label^=Unlock]');pg.click('#layersBtn');pg.evaluate("document.querySelector('#done').click()");pg.touchscreen.tap(*at(.5,.5))
+    ok('stripes show before',spread(500,400,700,500)>240,spread(500,400,700,500));tool('hide');pg.wait_for_timeout(200)
+    hv=lambda x,y:(lambda r:(r[0]+r[2]*x,r[1]+r[3]*y))(pg.evaluate("()=>{const r=document.querySelector('#hideView').getBoundingClientRect();return [r.x,r.y,r.width,r.height]}"))
+    drag(hv(.3,.3),hv(.7,.7))
+    for style in ['Blocks','Solid','Blur']:pg.click(f'#hideStyle >> text={style}')
+    pg.click('#hideApply');pg.wait_for_timeout(300);v=doc()['layers'][0]['hides'];ok('hidden spot leaves no stripes',len(v)==1 and spread(420,330,780,570)<70 and spread(20,400,200,500)>240,(v,spread(420,330,780,570)))
+    tool('hide');pg.wait_for_timeout(200);T('touchStart',[hv(.1,.1)]);T('touchStart',[hv(.1,.1),hv(.2,.2)])
+    for k in range(1,6):T('touchMove',[hv(.1-.01*k,.1-.01*k),hv(.2+.03*k,.2+.03*k)])
+    T('touchEnd',[]);pg.wait_for_timeout(150);ok('pinch zooms in Hide',pg.is_visible('#hideFit'));pg.click('#hideFit');drag(hv(.5,.5),hv(.4,.5));pg.click('#hideShape >> text=Oval');pg.click('#hideApply');w=doc()['layers'][0]['hides'];ok('spot moves and turns oval',len(w)==1 and abs(w[0]['x']-v[0]['x']+.1)<.03 and w[0]['oval'],w)
+    pg.click('#undo');ok('undo brings the spot back',doc()['layers'][0]['hides']==v)
+    if pg.is_visible('#done'):pg.click('#done')
     # brand kit
     def logo():
         f=io.BytesIO();im=Image.new('RGBA',(400,200),(0,0,0,0));im.paste((240,110,20,255),(20,20,380,180));im.save(f,'PNG');return dict(name='logo.png',mimeType='image/png',buffer=f.getvalue())
