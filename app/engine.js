@@ -72,6 +72,8 @@ export function bakePhoto(l){
   if(!draft){baked.set(key,cv);if(baked.size>14)baked.delete(baked.keys().next().value);}
   return cv;
 }
+// Finished photos are kept ready for the editor. A batch lets go of each one, or a phone runs out of memory.
+export const forget=key=>{bitmaps.delete(key);for(const k of [...baked.keys()])if(k.startsWith('['+JSON.stringify(key)+','))baked.delete(k);};
 export function layerSize(l){
   if(l.shape)return shapeSize(l.shape);
   if(l.text)return textSize(l.text);

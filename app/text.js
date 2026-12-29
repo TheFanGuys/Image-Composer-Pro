@@ -30,7 +30,7 @@ export const textDefaults=Object.freeze({
   value:'Your text',font:'clean',size:96,bold:true,italic:false,align:'center',
   fill:'solid',color:'#ffffff',end:'#ff6527',direction:90,texture:'none',
   textureStrength:40,skewX:0,skewY:0,stretchX:100,stretchY:100,
-  caps:false,spacing:0,leading:118,stroke:'#000000',strokeWidth:0,plate:'none',plateColor:'#000000'
+  caps:false,spacing:0,leading:118,stroke:'#000000',strokeWidth:0,plate:'none',plateColor:'#000000',curve:0
 });
 const hex=/^#[0-9a-f]{6}$/i;
 const num=(n,min,max)=>Number.isInteger(n)&&n>=min&&n<=max;
@@ -45,7 +45,7 @@ export function validText(raw){
     [t.color,t.end,t.stroke,t.plateColor].every(c=>hex.test(c))&&num(t.direction,0,360)&&
     ['none','grain','linen','hatch','metal'].includes(t.texture)&&num(t.textureStrength,0,100)&&
     [t.skewX,t.skewY].every(n=>num(n,-35,35))&&[t.stretchX,t.stretchY].every(n=>num(n,40,250))&&
-    num(t.spacing,-10,60)&&num(t.leading,70,220)&&num(t.strokeWidth,0,30)&&['none','box','lines'].includes(t.plate);
+    num(t.spacing,-10,60)&&num(t.leading,70,220)&&num(t.strokeWidth,0,30)&&num(t.curve,-100,100)&&['none','box','lines'].includes(t.plate);
 }
 export function cleanTextMotion(v){
   if(!v||!['still','slam','karaoke','roll','zoom','pan','pop','slide','fade','type'].includes(v.kind))return null;
@@ -80,8 +80,22 @@ function layout(raw){
   const pad=Math.ceil(t.size*.14+edge+plate),stride=t.size*t.leading/100;
   const ascent=Math.max(t.size*.84,...sizes.map(m=>m.up)),descent=Math.max(t.size*.22,...sizes.map(m=>m.down));
   const left=Math.max(pad,...sizes.map(m=>m.left+edge+plate)),ink=Math.max(1,...sizes.map(m=>Math.max(m.width,m.right)));
-  const result={key,t,lines,sizes,stride,ascent,descent,left,ink,edge,w:left+ink+pad,h:ascent+descent+(lines.length-1)*stride+2*pad,pad};
+  const fw=left+ink+pad,fh=ascent+descent+(lines.length-1)*stride+2*pad;
+  const result={key,t,lines,sizes,stride,ascent,descent,left,ink,edge,fw,fh,w:fw,h:fh,pad};
+  if(t.curve&&t.value.trim())Object.assign(result,arc(result));
   metrics.set(raw,result);return result;
+}
+// Curved text: the flat layout is wrapped around a circle. Positive arches up like a rainbow, negative hangs like a smile.
+// bend() takes a point in the flat layout and gives its place on the arc plus the turn a letter needs there.
+function arc({t,lines,stride,ascent,descent,left,ink,fw,fh,pad}){
+  const side=Math.sign(t.curve),mid=-fw/2+left+ink/2,first=-fh/2+pad+ascent,last=first+(lines.length-1)*stride,base=(first+last)/2-(side<0?t.size*.6:0); // hanging words are spaced along their tops, so they do not crowd
+  const inner=side>0?last+descent-base:base-first+ascent;
+  const R=side*Math.max(ink/(Math.abs(t.curve)/100*330*Math.PI/180),inner+t.size*.2);
+  const raw=(x,y)=>{const a=(x-mid)/R,r=R-(y-base);return {x:r*Math.sin(a),y:base+R-r*Math.cos(a),a};};
+  let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;
+  for(let i=0;i<=48;i++)for(const y of [first-ascent,last+descent]){const p=raw(mid-ink/2+ink*i/48,y);x0=Math.min(x0,p.x);x1=Math.max(x1,p.x);y0=Math.min(y0,p.y);y1=Math.max(y1,p.y);}
+  const cx=(x0+x1)/2,cy=(y0+y1)/2;
+  return {w:x1-x0+2*pad,h:y1-y0+2*pad,R,mid,base,centre:{x:-cx,y:base+R-cy},bend:(x,y)=>{const p=raw(x,y);return {x:p.x-cx,y:p.y-cy,a:p.a};}};
 }
 export function textSize(t){const {w,h}=layout(t);return [w,h];}
 const tiles=new Map();
@@ -102,9 +116,21 @@ function textureTile(type,strength){
 }
 // shadowDone runs after the first mark so a drop shadow is only cast once.
 export function paintText(ctx,raw,shadowDone=()=>{},motion){
-  const {t,lines,sizes,stride,ascent,descent,left,ink,edge,w,h,pad}=layout(raw);
+  const {t,lines,sizes,stride,ascent,descent,left,ink,edge,fw,fh,w,h,pad,bend,R,mid,base,centre}=layout(raw);
+  let ramp=null;
+  // Draws a run of letters; on a curve each letter gets its own place and turn.
+  const mark=(how,s,x,y)=>{
+    if(!bend)return ctx[how](s,x,y);
+    let done='';
+    for(const ch of s){
+      const at=x+ctx.measureText(done).width,wide=ctx.measureText(ch).width,p=bend(at+wide/2,y);done+=ch;if(!ch.trim())continue;
+      ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.a);
+      if(ramp&&typeof ctx.fillStyle!=='string')ctx.fillStyle=ramp(p);
+      ctx[how](ch,-wide/2,0);ctx.restore();
+    }
+  };
   ctx.font=textFont(t);ctx.textBaseline='alphabetic';ctx.textAlign='left';
-  const place=i=>{const extra=ink-sizes[i].width;return [-w/2+left+(t.align==='right'?extra:t.align==='center'?extra/2:0),-h/2+pad+ascent+i*stride];};
+  const place=i=>{const extra=ink-sizes[i].width;return [-fw/2+left+(t.align==='right'?extra:t.align==='center'?extra/2:0),-fh/2+pad+ascent+i*stride];};
   const wordRuns=motion?layoutWords(raw,lines,sizes,place,t):null;
   const current=motion?.kind==='karaoke'?wordRuns.reduce((last,_,i)=>motion.at>=wordTime(motion,i,wordRuns.length)?i:last,-1):-1;
   const each=(draw,highlight=false)=>{
@@ -118,15 +144,16 @@ export function paintText(ctx,raw,shadowDone=()=>{},motion){
         ctx.save();
         if(motion.kind==='slam'){
           const q=1+.64*rest*rest-.15*Math.sin(2*Math.PI*u)*rest;
-          ctx.translate(x+width/2,y-t.size*.27);ctx.scale(q,q);
-          ctx.translate(-x-width/2,-y+t.size*.27);
+          const o=bend?bend(x+width/2,y-t.size*.27):{x:x+width/2,y:y-t.size*.27};
+          ctx.translate(o.x,o.y);ctx.scale(q,q);ctx.translate(-o.x,-o.y);
           ctx.translate(0,-t.size*.58*rest*rest);ctx.globalAlpha*=Math.min(1,u*4);
+        }else if(motion.kind==='roll'&&u<1&&bend){ctx.globalAlpha*=1-rest*rest;
         }else if(motion.kind==='roll'&&u<1){
           const edgeX=x-t.size*.24+(width+t.size*.48)*(1-rest*rest);
           ctx.beginPath();ctx.rect(x-t.size*.24,y-t.size*1.4,edgeX-x+t.size*.24,t.size*2);ctx.clip();
           ctx.translate(0,t.size*.35*rest*rest);
         }else if(motion.kind==='karaoke'&&highlight){
-          if(current===i){ctx.fillStyle='#ffd24c';ctx.strokeStyle='#19130a';ctx.lineWidth=Math.max(2,t.size*.045);ctx.lineJoin='round';glyphs.forEach(([ch,gx])=>ctx.strokeText(ch,gx,y));}
+          if(current===i){ctx.fillStyle='#ffd24c';ctx.strokeStyle='#19130a';ctx.lineWidth=Math.max(2,t.size*.045);ctx.lineJoin='round';glyphs.forEach(([ch,gx])=>mark('strokeText',ch,gx,y));}
           else {if(current>=0)ctx.globalAlpha*=i<current?.82:.7;}
         }
         glyphs.forEach(([ch,gx])=>draw(ch,gx,y));
@@ -139,26 +166,39 @@ export function paintText(ctx,raw,shadowDone=()=>{},motion){
     if(s.chars)s.chars.forEach((ch,n)=>draw(ch,x+s.at[n],y));else draw(line,x,y);
     });
   };
-  if(t.plate!=='none'){
+  if(t.plate!=='none'&&bend){
+    const m=t.size*.16,band=(top,bottom,x0,x1)=>{const turn=R>0?-Math.PI/2:Math.PI/2;
+      let a=(x0-m*1.4-mid)/R,b=(x1+m*1.4-mid)/R;if(a>b)[a,b]=[b,a];if(b-a>2*Math.PI)[a,b]=[-Math.PI,Math.PI];
+      ctx.beginPath();ctx.lineWidth=bottom-top;ctx.arc(centre.x,centre.y,Math.max(1,Math.abs(R-((top+bottom)/2-base))),a+turn,b+turn);ctx.stroke();};
+    ctx.strokeStyle=t.plateColor;ctx.lineCap='butt';
+    if(t.plate==='box'){const [,y]=place(0);band(y-ascent-m-edge,y+(lines.length-1)*stride+descent+m+edge,mid-ink/2,mid+ink/2);}
+    else lines.forEach((line,i)=>{if(line.trim()){const [x,y]=place(i);band(y-ascent-m*.3,y+descent+m*.3,x,x+sizes[i].width);}});
+    shadowDone();
+  }else if(t.plate!=='none'){
     const m=t.size*.16,r=t.size*.1;ctx.fillStyle=t.plateColor;ctx.beginPath();
-    if(t.plate==='box')boxPath(ctx,-w/2+left-m*1.4-edge,-h/2+pad-m-edge,ink+m*2.8+2*edge,ascent+descent+(lines.length-1)*stride+2*m+2*edge,r);
+    if(t.plate==='box')boxPath(ctx,-fw/2+left-m*1.4-edge,-fh/2+pad-m-edge,ink+m*2.8+2*edge,ascent+descent+(lines.length-1)*stride+2*m+2*edge,r);
     else lines.forEach((line,i)=>{if(line.trim()){const [x,y]=place(i);boxPath(ctx,x-m*1.4,y-ascent-m*.3,sizes[i].width+m*2.8,ascent+descent+m*.6,r*.5);}});
     ctx.fill();shadowDone();
   }
   if(t.strokeWidth){
     ctx.strokeStyle=t.stroke;ctx.lineWidth=edge*2;ctx.lineJoin='round';ctx.miterLimit=2;
-    each((s,x,y)=>ctx.strokeText(s,x,y));shadowDone();
+    each((s,x,y)=>mark('strokeText',s,x,y));shadowDone();
   }
   ctx.fillStyle=t.color;
   if(t.fill==='gradient'){
     const a=t.direction*Math.PI/180,x=Math.sin(a),y=-Math.cos(a),span=(Math.abs(x)*w+Math.abs(y)*h)/2;
-    const g=ctx.createLinearGradient(-span*x,-span*y,span*x,span*y);
-    g.addColorStop(0,t.color);g.addColorStop(1,t.end);ctx.fillStyle=g;
+    const blend=(...ends)=>{const g=ctx.createLinearGradient(...ends);g.addColorStop(0,t.color);g.addColorStop(1,t.end);return g;};
+    ctx.fillStyle=blend(-span*x,-span*y,span*x,span*y);
+    // Each letter is turned, so the blend is turned back to run straight across the whole arc.
+    ramp=p=>{const c=Math.cos(p.a),s=Math.sin(p.a),to=(u,v)=>[(u-p.x)*c+(v-p.y)*s,-(u-p.x)*s+(v-p.y)*c];return blend(...to(-span*x,-span*y),...to(span*x,span*y));};
   }
-  each((s,x,y)=>ctx.fillText(s,x,y),true);shadowDone();
+  const cast=bend&&!motion&&ctx.globalAlpha===1&&ctx.shadowBlur>0;
+  each((s,x,y)=>mark('fillText',s,x,y),true);shadowDone();
+  if(cast)each((s,x,y)=>mark('fillText',s,x,y),true); // so one letter's shadow never lands on its neighbor
+  ramp=null;
   if(t.texture!=='none'&&t.textureStrength){
     const pattern=ctx.createPattern(textureTile(t.texture,t.textureStrength),'repeat');
-    if(pattern){ctx.fillStyle=pattern;each((s,x,y)=>ctx.fillText(s,x,y));}
+    if(pattern){ctx.fillStyle=pattern;each((s,x,y)=>mark('fillText',s,x,y));}
   }
 }
 const wordCache=new WeakMap();

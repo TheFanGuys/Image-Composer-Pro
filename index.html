@@ -59,7 +59,13 @@
   <p id="outNote" class="note"></p><div class="seg" id="outScale" role="group" aria-label="Size"><button data-v="0.5">Half</button><button data-v="1">Full</button><button data-v="2">Double</button></div>
   <label id="outQRow" class="slide"><span>Quality</span><input id="outQ" type="range" min="40" max="100" value="90"><output id="outQv">90</output></label>
   <p id="outInfo" class="info" role="status"></p><div class="btns end"><button id="outCopy">Copy image</button><button id="outSave">Download</button><button id="outShare" class="go">Save or share</button></div>
+  <div class="two"><button id="outSizes">Every size at once</button><button id="outMany">Use on many photos</button></div>
   <button id="outMotion" class="wide">Make a GIF or video instead</button></div></dialog>
+
+<dialog id="bulk" class="sheet small" aria-labelledby="bulkTitle"><div class="bar"><h2 id="bulkTitle">Many photos at once</h2><button data-close class="ic" aria-label="Close"></button></div><div class="pad">
+  <div id="bulkStage" class="proof"><canvas id="bulkProof"></canvas></div><div id="bulkGrid" hidden></div>
+  <button id="bulkPick" class="wide">Pick photos</button><div id="bulkOpts"></div>
+  <p id="bulkInfo" class="note" role="status"></p><div class="btns end"><button id="bulkMake" class="go">Make pictures</button><button id="bulkSave" hidden>Download all</button><button id="bulkShare" class="go" hidden>Save or share all</button></div></div></dialog>
 
 <dialog id="crop" class="sheet small" aria-labelledby="cropTitle"><div class="bar"><h2 id="cropTitle">Crop</h2><button data-close class="ic" aria-label="Close"></button></div><div class="pad">
   <canvas id="cropView" aria-label="Drag the corners or the middle to set the crop"></canvas><div id="cropRatios" class="scroller"></div>
@@ -74,6 +80,6 @@
   <label class="slide"><span>Soft edge</span><input id="feather" type="range" min="0" max="5" step=".5" value="0"></label>
   <label class="check"><input id="keepWhole" type="checkbox" checked>Solid object, keep shiny spots</label>
   <div class="btns end"><button id="applyCut" class="go">Use cutout</button></div></div></dialog>
-<input id="images" type="file" accept="image/*" multiple hidden><input id="replace" type="file" accept="image/*" hidden><input id="vaultFiles" type="file" accept="image/*" multiple hidden><input id="packFile" type="file" accept=".json,application/json" hidden>
+<input id="images" type="file" accept="image/*" multiple hidden><input id="bulkFiles" type="file" accept="image/*" multiple hidden><input id="replace" type="file" accept="image/*" hidden><input id="vaultFiles" type="file" accept="image/*" multiple hidden><input id="packFile" type="file" accept=".json,application/json" hidden>
 <script type="module" src="./app/app.js"></script>
 </body></html>

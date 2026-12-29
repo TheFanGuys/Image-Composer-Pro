@@ -43,6 +43,11 @@ with sync_playwright() as p:
     n=len(doc()['layers']);pg.click('#del');ok('delete',len(doc()['layers'])==n-1);pg.click('#toast button');ok('delete can be undone',len(doc()['layers'])==n)
     # shape, color, background
     pg.evaluate("document.querySelector('#done').click()");tool('addshape');pg.click('#tray [aria-label=Square]');pg.click('#tray [data-c="#1f6feb"]');pg.wait_for_timeout(100);ok('shape color on canvas',px(540,675)==[31,111,235,255],px(540,675))
+    # stretch a shape by its sides
+    def side(i):return pg.evaluate("i=>{const r=document.querySelectorAll('#marks .side')[i].getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]}",i)
+    m=doc()['layers'][-1];k=side(1);drag(k,(k[0]+50,k[1]));e=doc()['layers'][-1];ok('side handle stretches width only',e['shape']['w']>e['shape']['h']*1.2 and e['scale']==m['scale'] and e['x']>m['x'] and e['y']==m['y'],e)
+    k=side(1);drag(k,(k[0]-47,k[1]));e=doc()['layers'][-1];ok('sides catch at a true square',e['shape']['w']==e['shape']['h'],e['shape'])
+    pg.click('#undo');pg.click('#undo');ok('undo restores the shape',doc()['layers'][-1]['shape']==m['shape'])
     # order
     pg.click('#layersBtn');g=pg.locator('#layerList .grip').first.bounding_box();drag((g['x']+20,g['y']+20),(g['x']+20,g['y']+20+108));L=[l['name'] for l in doc()['layers']];ok('drag to reorder layers',L[-3]=='Square',L)
     # new project with phone-size photos
@@ -92,5 +97,30 @@ with sync_playwright() as p:
     with pg.expect_download() as d:pg.click('#backup')
     pg.set_input_files('#restore',d.value.path());pg.wait_for_function("!document.querySelector('dialog[open]')");ok('icon survives a backup',doc()['layers'][-1]['name']==l['name'] and any(x.get('credit') for x in doc()['layers']))
     tool('stickers');pg.click('#tray >> text="Art"');pg.wait_for_selector('.stk img');pg.click('.stk button.s');pg.wait_for_timeout(700);ok('art sticker offline',pg.is_visible('#done'));c.set_offline(False)
+    # curved text
+    if pg.is_visible('#done'):pg.click('#done')
+    pg.click('[data-tool=addtext]');pg.keyboard.type('CURVED WORDS');tool('curve');slider('Curve',60);t=doc()['layers'][-1];ok('curve is saved',t['text']['curve']==60,t['text']);pg.click('#done')
+    r=pg.evaluate('''async()=>{const m=await import('/app/text.js'),out={};for(const kind of ['slam','karaoke','roll'])for(const at of [.3,3]){const cv=document.createElement('canvas');cv.width=cv.height=500;const g=cv.getContext('2d');g.translate(250,250);m.paintText(g,{...m.textDefaults,value:'one two three',size:50,curve:50,fill:'gradient'},undefined,{kind,at,span:1.6,cues:[]});out[kind+at]=g.getImageData(0,0,500,500).data.filter((v,i)=>i%4==3&&v>99).length;}return out}''');ok('curved words animate',all(r[k+'3']>1500 for k in ['slam','karaoke','roll']) and r['slam0.3']<r['slam3'] and r['roll0.3']<r['roll3'],r)
+    # brand kit
+    def logo():
+        f=io.BytesIO();im=Image.new('RGBA',(400,200),(0,0,0,0));im.paste((240,110,20,255),(20,20,380,180));im.save(f,'PNG');return dict(name='logo.png',mimeType='image/png',buffer=f.getvalue())
+    tool('brand');pg.set_input_files('#tray input[type=file]',logo());pg.wait_for_selector('.brandrow img');n=len(doc()['layers']);pg.click('#tray >> text="Put on design"');pg.wait_for_selector('#done:visible');l=doc()['layers'];ok('logo goes on the design',len(l)==n+1 and l[-1]['name']=='Logo' and l[-1]['x']>.6 and l[-1]['y']>.6,l[-1]);pg.click('#done')
+    pg.reload();pg.wait_for_selector('html[data-ready]');tool('brand');pg.wait_for_selector('.brandrow img');ok('brand is remembered', pg.locator('.rmc').count()>=1)
+    # stamp the logo on many photos
+    def many():
+        pg.wait_for_selector('#bulkMake:visible:not([disabled])',timeout=30000);pg.click('#bulkMake');pg.wait_for_selector('#bulkSave:visible',timeout=60000);out=[]
+        got=lambda d:out.append(d);pg.on('download',got);k=int(pg.inner_text('#bulkInfo').split()[0]);pg.click('#bulkSave')
+        for _ in range(60):
+            if len(out)>=k:break
+            pg.wait_for_timeout(200)
+        r=[(d.suggested_filename,Image.open(d.path()).convert('RGB')) for d in out];pg.remove_listener('download',got);return r
+    pg.click('#tray >> text="Stamp many photos"');pg.set_input_files('#bulkFiles',[jpg(1600,1200,(20,60,200)),jpg(1200,1600,(20,60,200)),jpg(1200,1600,(20,60,200))]);r=many()
+    ok('three stamped photos keep their shape',[i.size for _,i in r]==[(1600,1200),(1200,1600),(1200,1600)] and len({n for n,_ in r})==3,[(n,i.size) for n,i in r])
+    near=lambda c,w:all(abs(a-b)<14 for a,b in zip(c,w));ok('logo is in the corner',all(near(i.getpixel((i.width-120,i.height-90)),(240,110,20)) and near(i.getpixel((40,40)),(20,60,200)) for _,i in r));pg.click('#bulk [data-close]')
+    # one design on many photos, then every size
+    start('Meme',[jpg(1000,800,(90,90,90))]);pg.click('#export');pg.click('#outMany');pg.set_input_files('#bulkFiles',[jpg(1500,1000,(200,30,30)),jpg(900,1200,(30,160,60))]);r=many()
+    ok('design moves onto new photos',[i.size for _,i in r]==[(1500,1000),(900,1200)] and near(r[0][1].getpixel((750,500)),(200,30,30)) and near(r[1][1].getpixel((450,600)),(30,160,60)),[(i.size,i.getpixel((i.width//2,i.height//2))) for _,i in r]);pg.click('#bulk [data-close]')
+    pg.click('#export');pg.click('#outSizes');pg.click('.sizecard >> text=Banner');r=many();ok('every size at once',sorted(i.size for _,i in r)==sorted([(1080,1350),(1080,1080),(1080,1920),(1920,1080),(1600,1200)]),[i.size for _,i in r]);pg.click('#bulk [data-close]')
+    ok('batch leaves nothing behind',pg.evaluate("async()=>{const db=await new Promise(r=>{const q=indexedDB.open('image-composer-pro');q.onsuccess=()=>r(q.result)});return new Promise(r=>{const q=db.transaction('assets').objectStore('assets').getAllKeys();q.onsuccess=()=>{db.close();r(!q.result.some(k=>String(k).startsWith('bulk')))}})}"))
     ok('no page errors',not errs,errs);print('\n%d failed'%len(bad))
     sys.exit(bool(bad))

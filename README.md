@@ -7,6 +7,12 @@ A layered photo, meme and before-and-after editor for the phone. Everything runs
 - `app/fonts/` holds open-license fonts (see `LICENSES.txt`). `stickers/` holds the 42 originals.
 - `sw.js` keeps a copy for offline use. It always tries the newest code first. Bump `cacheName` when pictures or fonts change.
 
+## Brand, batches and curves
+- **Brand** (bottom bar): one logo, up to six colors and a font, kept on this device under the `brand` key in the `projects` store. It is not part of a project backup.
+- **Many photos at once** (Brand or Export): stamps the logo, or this design, on up to 30 photos. The photos stay in memory only.
+- **Every size at once** (Export): makes each canvas size in one go, in the file type picked in Export.
+- **Curve** (text): bends words into an arch, smile or circle. Side handles on a shape stretch it one way at a time.
+
 ## Saved work
 Projects live in the browser's own storage on each device, in the same place the earlier version used, so older projects open as they were. Pictures over about 8.5 megapixels are kept as a smaller working copy. Use Projects, then Back up this project, for anything that matters.
 
